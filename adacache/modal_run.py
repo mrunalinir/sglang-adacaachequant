@@ -1,0 +1,323 @@
+"""Run adacache on Modal: CPU tests, and the GPU server comparison.
+
+Image: stock SGLang at the commit our fork is pinned to (0c0bbf2), built once
+and cached. Our own changes are NOT baked into that build; they are added on
+top when a container starts:
+  * adacache/ (this folder) is mounted at /fork/adacache, on PYTHONPATH
+  * the few SGLang files that carry an adacache hook line (HOOKED below) are
+    copied over the installed SGLang files
+So editing adacache/ or a hooked file never triggers the ~17 min rebuild.
+
+Data: synthetic prompts generated below (no dataset, no split).
+
+--exp step2: warm-up, 3 tracked 2-turn conversations (A ~2.1K, B ~4.3K,
+  C ~8.8K tokens at turn 2), 12 fillers in between. Configs roomy, int8, fp8.
+--exp step3: warm-up, then 8 conversations (~2.1K tokens) all park after
+  turn 1, then all return for turn 2 in the same order (oldest first).
+--exp step3b: same as step3, two variants, each on its own server:
+  newest : ~2.1K tokens, return newest first (recent ones stay full precision)
+  long   : ~8.7K tokens, return oldest first (recompute is slow enough to see)
+  Configs roomy, full, adaptive.
+  Every cached-state store gets the same 32 pages (= stock int8 bytes):
+  roomy    : 64 active slots, no separate store          (reference replies)
+  full     : adaptive store, never compresses            (full precision, 8 states fit)
+  adaptive : adaptive store, oldest 25/50/75% -> fp8     (ours)
+  fp8all   : Step 2 store, every cached state fp8         (always compressed)
+
+Commands (from the fork root):
+  modal run adacache/modal_run.py --mode test                 # CPU only, no GPU
+  modal run adacache/modal_run.py --exp step2
+  modal run adacache/modal_run.py --exp step3
+"""
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import time
+import urllib.request
+from pathlib import Path
+
+import modal
+
+HERE = Path(__file__).resolve().parent          # adacache/
+FORK = HERE.parent
+if modal.is_local():
+    assert (FORK / "python" / "pyproject.toml").exists(), f"not the fork root: {FORK}"
+
+SGLANG_REPO = "https://github.com/sgl-project/sglang.git"
+SGLANG_SHA = "0c0bbf2e6d2c9bc9845e781b28692d456f33f773"   # our fork's base commit
+HOOKED = ["sglang/srt/mem_cache/mamba_checkpoint_pool.py",       # relative to python/
+          "sglang/srt/mem_cache/unified_cache/components/mamba.py"]
+
+MODEL = "Qwen/Qwen3.5-0.8B"
+PORT = 30000
+PATH = "/root/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+image = (
+    modal.Image.from_registry("nvidia/cuda:13.0.1-devel-ubuntu22.04", add_python="3.12")
+    .apt_install("git", "curl", "unzip", "build-essential", "cmake", "perl", "nasm",
+                 "clang", "libclang-dev", "pkg-config", "libssl-dev", "zlib1g-dev",
+                 "protobuf-compiler", "libprotobuf-dev", "libnuma1", "libnuma-dev")
+    .run_commands("curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal")
+    .env({"PATH": PATH, "SETUPTOOLS_SCM_PRETEND_VERSION": "1.0.0.dev0+adacache",
+          "HF_HOME": "/hf", "CARGO_TERM_VERBOSE": "false", "CARGO_TERM_PROGRESS_WHEN": "never"})
+    .run_commands(
+        f"git init -q /sgl && cd /sgl && git remote add origin {SGLANG_REPO} "
+        f"&& git fetch -q --depth 1 origin {SGLANG_SHA} && git checkout -q FETCH_HEAD",
+        "pip install --upgrade pip setuptools-rust setuptools-scm",
+        "cd /sgl/python && (pip install . > /tmp/build.log 2>&1 "
+        "|| (grep -n -i -E 'error|failed' /tmp/build.log | tail -n 40; "
+        "echo '----- last 120 lines -----'; tail -n 120 /tmp/build.log; exit 1))")
+    .env({"PYTHONPATH": "/fork"})
+    .add_local_dir(HERE, "/fork/adacache",
+                   ignore=["**/__pycache__", "**/*.pyc", "results/**"])
+)
+for rel in HOOKED:
+    image = image.add_local_file(FORK / "python" / rel, f"/fork/hooked/{rel}")
+
+hf = modal.Volume.from_name("hf-cache", create_if_missing=True)
+app = modal.App("adacache", image=image)
+
+
+def install_hooks():
+    """Copy our hooked SGLang files over the installed (stock) ones."""
+    import importlib.util
+    site = Path(importlib.util.find_spec("sglang").origin).parent.parent
+    for rel in HOOKED:
+        shutil.copyfile(f"/fork/hooked/{rel}", site / rel)
+    print(f"adacache: installed {len(HOOKED)} hooked SGLang file(s) into {site}")
+
+
+STORE = ["--max-mamba-cache-size", "8", "--enable-int8-mamba-checkpoint",
+         "--int8-mamba-ckpt-size", "32"]
+CONFIGS = {   # name -> (server flags, extra env)
+    "roomy": (["--max-mamba-cache-size", "64"], {}),
+    "tight": (["--max-mamba-cache-size", "8"], {}),
+    "int8": (STORE, {"ADACACHE_CKPT_FORMAT": "int8"}),
+    "fp8": (STORE, {"ADACACHE_CKPT_FORMAT": "fp8"}),
+    "fp8all": (STORE, {"ADACACHE_CKPT_FORMAT": "fp8"}),
+    "full": (STORE, {"ADACACHE_ADAPTIVE": "1", "ADACACHE_LEVELS": "none"}),
+    "adaptive": (STORE, {"ADACACHE_ADAPTIVE": "1", "ADACACHE_CKPT_FORMAT": "fp8"}),
+}
+DEFAULT_CONFIGS = {"step2": "roomy,int8,fp8", "step3": "roomy,full,adaptive,fp8all",
+                   "step3b": "roomy,full,adaptive"}
+VARIANTS = {"step2": {"": {}}, "step3": {"": {}},
+            "step3b": {"newest": {"order": "newest", "facts": 80},
+                       "long": {"order": "oldest", "facts": 320}}}
+STEP3_CONVS = 8
+TRACKED = {"A": 80, "B": 160, "C": 320}   # facts per document
+
+
+def doc(i, n=80):
+    facts = " ".join(
+        f"Fact {i}-{j}: item {j} in set {i} has value {(i * 7919 + j * 104729) % 1000}."
+        for j in range(n))
+    return f"Document {i}. {facts}\n"
+
+
+def generate(text, max_new=32):
+    """Streamed request. Returns reply text, meta_info, TTFT (s), total (s)."""
+    body = {"text": text, "stream": True,
+            "sampling_params": {"max_new_tokens": max_new, "temperature": 0}}
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/generate",
+                                 data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    t0 = time.perf_counter()
+    ttft, last = None, None
+    with urllib.request.urlopen(req, timeout=600) as r:
+        for raw in r:
+            line = raw.decode().strip()
+            if not line.startswith("data:"):
+                continue
+            payload = line[5:].strip()
+            if payload == "[DONE]":
+                break
+            if ttft is None:
+                ttft = time.perf_counter() - t0
+            last = json.loads(payload)
+    return last["text"], last["meta_info"], ttft, time.perf_counter() - t0
+
+
+def wait_ready(proc, timeout=1200):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if proc.poll() is not None:
+            raise RuntimeError("server exited early")
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=5)
+            return
+        except Exception:
+            time.sleep(5)
+    raise TimeoutError("server not ready")
+
+
+@app.function(timeout=900)
+def test():
+    install_hooks()
+    failed = []
+    for mod in ("adacache.tests.test_steps12", "adacache.tests.test_step3"):
+        r = subprocess.run(["python", "-m", mod], cwd="/fork", capture_output=True, text=True)
+        print(f"===== {mod} =====")
+        print("\n".join(l for l in (r.stdout + r.stderr).splitlines()
+                        if not l.startswith("adacache")))
+        if r.returncode:
+            failed.append(mod)
+    if failed:
+        raise SystemExit(f"adacache tests FAILED: {failed}")
+
+
+class LogTail:
+    """New adacache lines in the server log since the last call."""
+
+    def __init__(self, path):
+        self.path, self.pos = path, 0
+
+    def new(self):
+        time.sleep(0.3)
+        with open(self.path) as f:
+            f.seek(self.pos)
+            text = f.read()
+            self.pos = f.tell()
+        return [l[l.index("adacache"):] for l in text.splitlines() if "adacache" in l]
+
+
+def restores(lines):
+    full = comp = 0
+    for l in lines:
+        if "adacache: restore" in l:
+            full += int(l.split("full=")[1].split()[0])
+            comp += int(l.split("compressed=")[1].split()[0])
+    return full, comp
+
+
+def step2_workload(name, out, tail):
+    generate("Warm-up. " + doc(99, 20) + "Summarize:")
+    first = {}
+    for k, n in TRACKED.items():
+        t1 = doc(100 + n, n) + f"Question: what is the value of item 3 in set {100 + n}?\nAnswer:"
+        reply, m, ttft, _ = generate(t1)
+        first[k] = (t1, reply)
+    for i in range(1, 13):
+        generate(doc(i) + "Summarize in one line:")
+    for k, n in TRACKED.items():
+        t1, reply1 = first[k]
+        t2 = t1 + reply1 + f"\nQuestion: and item 5 in set {100 + n}?\nAnswer:"
+        reply, m, ttft, tot = generate(t2)
+        out["turn2"][k] = {"prompt_tokens": m.get("prompt_tokens"),
+                           "cached_tokens": m.get("cached_tokens"),
+                           "ttft_ms": round(ttft * 1000, 2),
+                           "total_ms": round(tot * 1000, 2), "reply": reply}
+        print(f"[{name}] {k} turn 2: prompt {m.get('prompt_tokens')}, CACHED "
+              f"{m.get('cached_tokens')}, TTFT {ttft*1000:.1f} ms")
+
+
+def step3_workload(name, out, tail, order="oldest", facts=80):
+    generate("Warm-up. " + doc(99, 20) + "Summarize:")
+    first = {}
+    for c in range(1, STEP3_CONVS + 1):
+        k = f"c{c}"
+        t1 = doc(200 + c, facts) + f"Question: what is the value of item 3 in set {200 + c}?\nAnswer:"
+        reply, m, ttft, _ = generate(t1)
+        first[k] = (t1, reply)
+    out["after_park"] = tail.new()
+    returns = range(1, STEP3_CONVS + 1)
+    for c in (reversed(returns) if order == "newest" else returns):
+        k = f"c{c}"
+        t1, reply1 = first[k]
+        t2 = t1 + reply1 + f"\nQuestion: and item 5 in set {200 + c}?\nAnswer:"
+        tail.new()
+        reply, m, ttft, tot = generate(t2)
+        full, comp = restores(tail.new())
+        src = "compressed" if comp else ("full" if full else ("hit" if m.get("cached_tokens") else "miss"))
+        out["turn2"][k] = {"prompt_tokens": m.get("prompt_tokens"),
+                           "cached_tokens": m.get("cached_tokens"),
+                           "ttft_ms": round(ttft * 1000, 2),
+                           "total_ms": round(tot * 1000, 2), "restored_from": src,
+                           "reply": reply}
+        print(f"[{name}] {k} turn 2: CACHED {m.get('cached_tokens')}, from {src}, "
+              f"TTFT {ttft*1000:.1f} ms")
+
+
+WORKLOADS = {"step2": step2_workload, "step3": step3_workload, "step3b": step3_workload}
+
+
+@app.function(gpu="A100-40GB", volumes={"/hf": hf}, timeout=3600)
+def run(job):
+    exp, name, variant = job
+    install_hooks()
+    flags, extra_env = CONFIGS[name]
+    env = {**os.environ, **extra_env}
+    logpath = f"/tmp/{name}.log"
+    cmd = ["python", "-m", "sglang.launch_server", "--model-path", MODEL,
+           "--port", str(PORT), "--log-level", "info", *flags]
+    print(" ".join(cmd), extra_env)
+    out = {"exp": exp, "config": name, "variant": variant, "flags": flags, "env": extra_env,
+           "turn2": {}}
+    with open(logpath, "w") as log:
+        proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env)
+        try:
+            wait_ready(proc)
+            tail = LogTail(logpath)
+            tail.new()
+            WORKLOADS[exp](name, out, tail, **VARIANTS[exp][variant])
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    lines = open(logpath).read().splitlines()
+    ada = [l[l.index("adacache"):] for l in lines if "adacache" in l]
+    out["adacache_log"] = ada
+    out["store"] = next((l for l in ada if "cached-state store" in l), None)
+    name = f"{name}/{variant}" if variant else name
+    print(f"[{name}] store: {out['store'] or 'none (stock SGLang path)'}")
+    for l in ada:
+        if any(w in l for w in ("level ", "compressed ", "at cap", "adaptive store")):
+            print(f"[{name}]   {l[:160]}")
+    errs = [l for l in lines if "Traceback" in l or "Error" in l]
+    if errs:
+        print(f"----- {name}: server errors -----\n" + "\n".join(errs[-20:]))
+    hf.commit()
+    return out
+
+
+@app.local_entrypoint()
+def main(mode: str = "run", exp: str = "step2", configs: str = ""):
+    if mode == "test":
+        test.remote()
+        return
+    names = (configs or DEFAULT_CONFIGS[exp]).split(",")
+    jobs = [(exp, n, v) for v in VARIANTS[exp] for n in names]
+    results = {}
+    for r in run.map(jobs):
+        results[f"{r['config']}/{r['variant']}" if r["variant"] else r["config"]] = r
+    for v in VARIANTS[exp]:
+        key = (lambda n: f"{n}/{v}") if v else (lambda n: n)
+        ref = results.get(key("roomy"))
+        if v:
+            print(f"\n===== variant {v}: {VARIANTS[exp][v]} =====")
+        print("\n config    conv  prompt  cached  from        TTFT_ms  total_ms  reply==roomy")
+        for name in names:
+            for k, t in results[key(name)]["turn2"].items():
+                same = "-" if ref is None else str(t["reply"] == ref["turn2"][k]["reply"])
+                print(f" {name:8} {k:>4} {t['prompt_tokens']:>7} {t['cached_tokens']:>7}  "
+                      f"{t.get('restored_from', '-'):10} {t['ttft_ms']:>8} {t['total_ms']:>9}  {same}")
+        print()
+        for name in names:
+            r = results[key(name)]
+            t2 = r["turn2"].values()
+            hits = sum(1 for t in t2 if t["cached_tokens"])
+            comp = sum(1 for t in t2 if t.get("restored_from") == "compressed")
+            fullp = sum(1 for t in t2 if t.get("restored_from") == "full")
+            same = "-" if ref is None else sum(
+                t["reply"] == ref["turn2"][k]["reply"] for k, t in r["turn2"].items())
+            ttft = sorted(t["ttft_ms"] for t in t2)
+            print(f" {name:8} hits {hits}/{len(ttft)}  from full {fullp}  from compressed {comp}  "
+                  f"median TTFT {ttft[len(ttft) // 2]} ms  replies==roomy {same}")
+    outdir = HERE / "results"
+    outdir.mkdir(exist_ok=True)
+    path = outdir / f"{exp}_{datetime.datetime.now():%Y%m%d_%H%M%S}.json"
+    path.write_text(json.dumps(results, indent=2))
+    print(f"\nsaved {path}")

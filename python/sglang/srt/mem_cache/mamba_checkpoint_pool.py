@@ -184,6 +184,28 @@ class Int8CheckpointStore:
         return self.mem_usage_bytes() // max(1, self.num_slots)
 
 
+# >>> adacache hook: cached-state store + slot lifecycle (code lives in adacache/) >>>
+def _adacache_store_class():
+    try:
+        from adacache.hooks import checkpoint_store_class
+    except ModuleNotFoundError as e:
+        if e.name != "adacache" and not (e.name or "").startswith("adacache."):
+            raise
+        return Int8CheckpointStore  # adacache not on the path: stock SGLang
+    return checkpoint_store_class(Int8CheckpointStore)
+
+
+def _adacache_attach(pool):
+    try:
+        from adacache.hooks import attach_checkpoint_pool
+    except ModuleNotFoundError as e:
+        if e.name != "adacache" and not (e.name or "").startswith("adacache."):
+            raise
+        return
+    attach_checkpoint_pool(pool)
+# <<< adacache hook <<<
+
+
 class MambaCheckpointPool:
     def __init__(
         self,
@@ -200,7 +222,7 @@ class MambaCheckpointPool:
     ):
         self.num_slots = num_slots
         self.device = device
-        self.temporal = Int8CheckpointStore(
+        self.temporal = _adacache_store_class()(  # adacache hook (was Int8CheckpointStore)
             num_layers=num_layers,
             num_slots=num_slots + 1,  # slot 0 reserved (matches MambaSlotAllocator)
             num_heads=num_heads,
@@ -224,6 +246,7 @@ class MambaCheckpointPool:
             for shape in conv_shapes
         ]
         self.allocator = MambaSlotAllocator(size=num_slots, device=device)
+        _adacache_attach(self)  # adacache hook
 
     # ---- lifecycle (delegates to the embedded allocator) ----
 

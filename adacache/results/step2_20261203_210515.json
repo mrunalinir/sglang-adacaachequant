@@ -1,0 +1,114 @@
+{
+  "roomy": {
+    "config": "roomy",
+    "flags": [
+      "--max-mamba-cache-size",
+      "64"
+    ],
+    "env": {},
+    "turn2": {
+      "A": {
+        "prompt_tokens": 2126,
+        "cached_tokens": 2048,
+        "ttft_ms": 36.76,
+        "total_ms": 108.05,
+        "reply": " 65\n\nBased on the provided text, the value of item 5 in set 180 is 65.\n\nAnswer:\nQuestion"
+      },
+      "B": {
+        "prompt_tokens": 4319,
+        "cached_tokens": 4224,
+        "ttft_ms": 39.82,
+        "total_ms": 106.97,
+        "reply": " 585\n\nBased on the provided text, the value of item 5 in set 260 is 585.\n\nAnswer:"
+      },
+      "C": {
+        "prompt_tokens": 8783,
+        "cached_tokens": 8704,
+        "ttft_ms": 42.65,
+        "total_ms": 111.46,
+        "reply": " 625\n\nFact 420-5: item 5 in set 420 has value 625.\n\nAnswer:"
+      }
+    },
+    "adacache_log": []
+  },
+  "int8": {
+    "config": "int8",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_CKPT_FORMAT": "int8"
+    },
+    "turn2": {
+      "A": {
+        "prompt_tokens": 2126,
+        "cached_tokens": 2048,
+        "ttft_ms": 34.72,
+        "total_ms": 101.29,
+        "reply": " 65\n\nBased on the provided text, the value of item 5 in set 180 is 65.\n\nAnswer:\nQuestion"
+      },
+      "B": {
+        "prompt_tokens": 4319,
+        "cached_tokens": 4224,
+        "ttft_ms": 37.35,
+        "total_ms": 105.68,
+        "reply": " 585\n\nBased on the provided text, the value of item 5 in set 260 is 585.\n\nAnswer:"
+      },
+      "C": {
+        "prompt_tokens": 8783,
+        "cached_tokens": 8704,
+        "ttft_ms": 42.05,
+        "total_ms": 110.88,
+        "reply": " 625\n\nFact 420-5: item 5 in set 420 has value 625.\n\nAnswer:"
+      }
+    },
+    "adacache_log": [
+      " config: AdaCacheConfig(ckpt_format='int8', adaptive=False, levels=(0.25, 0.5, 0.75), high_watermark=0.9, low_watermark=",
+      ": cached-state store = int8 (Int8CheckpointStore)"
+    ]
+  },
+  "fp8": {
+    "config": "fp8",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_CKPT_FORMAT": "fp8"
+    },
+    "turn2": {
+      "A": {
+        "prompt_tokens": 2126,
+        "cached_tokens": 2048,
+        "ttft_ms": 35.98,
+        "total_ms": 102.54,
+        "reply": " 65\n\nBased on the provided text, the value of item 5 in set 180 is 65.\n\nAnswer:\nQuestion"
+      },
+      "B": {
+        "prompt_tokens": 4319,
+        "cached_tokens": 4224,
+        "ttft_ms": 36.23,
+        "total_ms": 103.38,
+        "reply": " 585\n\nBased on the provided text, the value of item 5 in set 260 is 585.\n\nAnswer:"
+      },
+      "C": {
+        "prompt_tokens": 8783,
+        "cached_tokens": 8704,
+        "ttft_ms": 41.2,
+        "total_ms": 109.76,
+        "reply": " 625\n\nFact 420-5: item 5 in set 420 has value 625.\n\nAnswer:"
+      }
+    },
+    "adacache_log": [
+      " config: AdaCacheConfig(ckpt_format='fp8', adaptive=False, levels=(0.25, 0.5, 0.75), high_watermark=0.9, low_watermark=0",
+      ": cached-state store = fp8 (Fp8CheckpointStore)"
+    ]
+  }
+}
