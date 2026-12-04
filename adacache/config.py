@@ -6,10 +6,13 @@ SGLang's own argument parser is untouched, and the server reads these at start.
   ADACACHE_CKPT_FORMAT     int8 | fp8      format of compressed cached states
                                            (used with --enable-int8-mamba-checkpoint;
                                            int8 = stock SGLang behaviour)
-  ADACACHE_ADAPTIVE        0 | 1           load-adaptive demotion (later step; parsed now)
-  ADACACHE_LEVELS          0.25,0.5,0.75   fractions of idle cache to demote per level
-  ADACACHE_HIGH_WATERMARK  0.90            pool usage that raises the demotion level
-  ADACACHE_LOW_WATERMARK   0.80            pool usage that lowers it again
+  ADACACHE_ADAPTIVE        0 | 1           Step 3: keep cached states full precision and
+                                           compress the oldest ones only under pressure
+  ADACACHE_LEVELS          0.25,0.5,0.75   compressed share of cached states at each level;
+                                           the last one is the cap before eviction.
+                                           "none" = never compress (full-precision baseline)
+  ADACACHE_HIGH_WATERMARK  0.90            store usage that raises the level
+  ADACACHE_LOW_WATERMARK   0.80            store usage that lowers it again
 
 Unset variables keep the defaults, which reproduce stock SGLang exactly.
 """
@@ -49,8 +52,13 @@ def from_env(env: Optional[Mapping[str, str]] = None) -> AdaCacheConfig:
         raise ValueError(f"ADACACHE_CKPT_FORMAT must be one of {FORMATS}, got {fmt!r}")
     adaptive = _bool(env.get("ADACACHE_ADAPTIVE", "0"))
     raw = env.get("ADACACHE_LEVELS")
-    levels = d.levels if raw is None else tuple(float(x) for x in raw.split(",") if x.strip())
-    if not levels or any(not 0.0 < x <= 1.0 for x in levels) or list(levels) != sorted(levels):
+    if raw is None:
+        levels = d.levels
+    elif raw.strip().lower() in ("", "none", "0"):
+        levels = ()
+    else:
+        levels = tuple(float(x) for x in raw.split(",") if x.strip())
+    if any(not 0.0 < x <= 1.0 for x in levels) or list(levels) != sorted(levels):
         raise ValueError(f"ADACACHE_LEVELS must be increasing fractions in (0, 1], got {levels}")
     hi = float(env.get("ADACACHE_HIGH_WATERMARK", d.high_watermark))
     lo = float(env.get("ADACACHE_LOW_WATERMARK", d.low_watermark))

@@ -9,9 +9,11 @@ Load-adaptive precision for the conversation states SGLang keeps in its cache
 |---|---|
 | `config.py` | Step 1. Settings from `ADACACHE_*` environment variables, validated |
 | `fp8_store.py` | Step 2. fp8 store for cached GDN states, drop-in for SGLang's int8 store |
+| `tiered_store.py` | Step 3. Adaptive store: full precision, oldest states compressed under pressure |
 | `hooks.py` | Functions SGLang's hook lines call |
 | `tests/test_steps12.py` | CPU tests for Steps 1 and 2 |
-| `modal_run.py` | Modal runner: `--mode test` (CPU) and the GPU server comparison |
+| `tests/test_step3.py` | CPU tests for Step 3 |
+| `modal_run.py` | Modal runner: `--mode test` (CPU), `--exp step2`, `--exp step3` |
 | `step0_modal.py` | Step 0 / 0b runner (stock SGLang, kept for reproducibility) |
 | `results/` | JSON output of every run |
 
@@ -20,8 +22,8 @@ Load-adaptive precision for the conversation states SGLang keeps in its cache
 | variable | values | default |
 |---|---|---|
 | `ADACACHE_CKPT_FORMAT` | `int8`, `fp8` | `int8` (stock SGLang) |
-| `ADACACHE_ADAPTIVE` | `0`, `1` | `0` (used from Step 3) |
-| `ADACACHE_LEVELS` | increasing fractions | `0.25,0.5,0.75` |
+| `ADACACHE_ADAPTIVE` | `0`, `1` | `0` (Step 3 store when `1`) |
+| `ADACACHE_LEVELS` | increasing fractions, or `none` | `0.25,0.5,0.75` (last = cap before eviction) |
 | `ADACACHE_HIGH_WATERMARK` / `ADACACHE_LOW_WATERMARK` | 0 to 1 | `0.90` / `0.80` |
 
 The format setting only matters with `--enable-int8-mamba-checkpoint` on.
@@ -36,4 +38,5 @@ the Python path.
 
 | SGLang file | hook |
 |---|---|
-| `python/sglang/srt/mem_cache/mamba_checkpoint_pool.py` | `_adacache_store_class()` picks the cached-state store (int8 or fp8) |
+| `python/sglang/srt/mem_cache/mamba_checkpoint_pool.py` | `_adacache_store_class()` picks the store (int8, fp8, adaptive); `_adacache_attach(self)` lets the adaptive store see slot alloc/free |
+| `python/sglang/srt/mem_cache/unified_cache/components/mamba.py` | when a cached-state slot can't be had, evict up to 16 times (was once): freeing one compressed state frees 1 page, a new full-precision state needs 4 |

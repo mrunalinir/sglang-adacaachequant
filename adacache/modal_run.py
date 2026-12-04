@@ -8,16 +8,22 @@ top when a container starts:
     copied over the installed SGLang files
 So editing adacache/ or a hooked file never triggers the ~17 min rebuild.
 
-Step 2 comparison. Data: synthetic prompts generated below (no dataset, no
-split). Same workload as Step 0b: warm-up, 3 tracked 2-turn conversations
-(A ~2.1K, B ~4.3K, C ~8.8K tokens at turn 2), 12 fillers in between.
-  roomy : 64 state slots, nothing compressed       (reference replies)
-  int8  : 8 active + 32 cached slots, int8          (stock SGLang store)
-  fp8   : 8 active + 32 cached slots, fp8 (ours)    (ADACACHE_CKPT_FORMAT=fp8)
+Data: synthetic prompts generated below (no dataset, no split).
+
+--exp step2: warm-up, 3 tracked 2-turn conversations (A ~2.1K, B ~4.3K,
+  C ~8.8K tokens at turn 2), 12 fillers in between. Configs roomy, int8, fp8.
+--exp step3: warm-up, then 8 conversations (~2.1K tokens) all park after
+  turn 1, then all return for turn 2 in the same order (oldest first).
+  Every cached-state store gets the same 32 pages (= stock int8 bytes):
+  roomy    : 64 active slots, no separate store          (reference replies)
+  full     : adaptive store, never compresses            (full precision, 8 states fit)
+  adaptive : adaptive store, oldest 25/50/75% -> fp8     (ours)
+  fp8all   : Step 2 store, every cached state fp8         (always compressed)
 
 Commands (from the fork root):
-  modal run adacache/modal_run.py --mode test      # CPU only, no GPU
-  modal run adacache/modal_run.py                  # roomy, int8, fp8 in parallel
+  modal run adacache/modal_run.py --mode test                 # CPU only, no GPU
+  modal run adacache/modal_run.py --exp step2
+  modal run adacache/modal_run.py --exp step3
 """
 import datetime
 import json
@@ -37,7 +43,8 @@ if modal.is_local():
 
 SGLANG_REPO = "https://github.com/sgl-project/sglang.git"
 SGLANG_SHA = "0c0bbf2e6d2c9bc9845e781b28692d456f33f773"   # our fork's base commit
-HOOKED = ["sglang/srt/mem_cache/mamba_checkpoint_pool.py"]   # relative to python/
+HOOKED = ["sglang/srt/mem_cache/mamba_checkpoint_pool.py",       # relative to python/
+          "sglang/srt/mem_cache/unified_cache/components/mamba.py"]
 
 MODEL = "Qwen/Qwen3.5-0.8B"
 PORT = 30000
@@ -78,14 +85,19 @@ def install_hooks():
     print(f"adacache: installed {len(HOOKED)} hooked SGLang file(s) into {site}")
 
 
+STORE = ["--max-mamba-cache-size", "8", "--enable-int8-mamba-checkpoint",
+         "--int8-mamba-ckpt-size", "32"]
 CONFIGS = {   # name -> (server flags, extra env)
     "roomy": (["--max-mamba-cache-size", "64"], {}),
     "tight": (["--max-mamba-cache-size", "8"], {}),
-    "int8": (["--max-mamba-cache-size", "8", "--enable-int8-mamba-checkpoint",
-              "--int8-mamba-ckpt-size", "32"], {"ADACACHE_CKPT_FORMAT": "int8"}),
-    "fp8": (["--max-mamba-cache-size", "8", "--enable-int8-mamba-checkpoint",
-             "--int8-mamba-ckpt-size", "32"], {"ADACACHE_CKPT_FORMAT": "fp8"}),
+    "int8": (STORE, {"ADACACHE_CKPT_FORMAT": "int8"}),
+    "fp8": (STORE, {"ADACACHE_CKPT_FORMAT": "fp8"}),
+    "fp8all": (STORE, {"ADACACHE_CKPT_FORMAT": "fp8"}),
+    "full": (STORE, {"ADACACHE_ADAPTIVE": "1", "ADACACHE_LEVELS": "none"}),
+    "adaptive": (STORE, {"ADACACHE_ADAPTIVE": "1", "ADACACHE_CKPT_FORMAT": "fp8"}),
 }
+DEFAULT_CONFIGS = {"step2": "roomy,int8,fp8", "step3": "roomy,full,adaptive,fp8all"}
+STEP3_CONVS = 8
 TRACKED = {"A": 80, "B": 160, "C": 320}   # facts per document
 
 
@@ -135,15 +147,95 @@ def wait_ready(proc, timeout=1200):
 @app.function(timeout=900)
 def test():
     install_hooks()
-    r = subprocess.run(["python", "-m", "adacache.tests.test_steps12"], cwd="/fork",
-                       capture_output=True, text=True)
-    print(r.stdout + r.stderr)
-    if r.returncode:
-        raise SystemExit("adacache tests FAILED")
+    failed = []
+    for mod in ("adacache.tests.test_steps12", "adacache.tests.test_step3"):
+        r = subprocess.run(["python", "-m", mod], cwd="/fork", capture_output=True, text=True)
+        print(f"===== {mod} =====")
+        print("\n".join(l for l in (r.stdout + r.stderr).splitlines()
+                        if not l.startswith("adacache")))
+        if r.returncode:
+            failed.append(mod)
+    if failed:
+        raise SystemExit(f"adacache tests FAILED: {failed}")
+
+
+class LogTail:
+    """New adacache lines in the server log since the last call."""
+
+    def __init__(self, path):
+        self.path, self.pos = path, 0
+
+    def new(self):
+        time.sleep(0.3)
+        with open(self.path) as f:
+            f.seek(self.pos)
+            text = f.read()
+            self.pos = f.tell()
+        return [l[l.index("adacache"):] for l in text.splitlines() if "adacache" in l]
+
+
+def restores(lines):
+    full = comp = 0
+    for l in lines:
+        if "adacache: restore" in l:
+            full += int(l.split("full=")[1].split()[0])
+            comp += int(l.split("compressed=")[1].split()[0])
+    return full, comp
+
+
+def step2_workload(name, out, tail):
+    generate("Warm-up. " + doc(99, 20) + "Summarize:")
+    first = {}
+    for k, n in TRACKED.items():
+        t1 = doc(100 + n, n) + f"Question: what is the value of item 3 in set {100 + n}?\nAnswer:"
+        reply, m, ttft, _ = generate(t1)
+        first[k] = (t1, reply)
+    for i in range(1, 13):
+        generate(doc(i) + "Summarize in one line:")
+    for k, n in TRACKED.items():
+        t1, reply1 = first[k]
+        t2 = t1 + reply1 + f"\nQuestion: and item 5 in set {100 + n}?\nAnswer:"
+        reply, m, ttft, tot = generate(t2)
+        out["turn2"][k] = {"prompt_tokens": m.get("prompt_tokens"),
+                           "cached_tokens": m.get("cached_tokens"),
+                           "ttft_ms": round(ttft * 1000, 2),
+                           "total_ms": round(tot * 1000, 2), "reply": reply}
+        print(f"[{name}] {k} turn 2: prompt {m.get('prompt_tokens')}, CACHED "
+              f"{m.get('cached_tokens')}, TTFT {ttft*1000:.1f} ms")
+
+
+def step3_workload(name, out, tail):
+    generate("Warm-up. " + doc(99, 20) + "Summarize:")
+    first = {}
+    for c in range(1, STEP3_CONVS + 1):
+        k = f"c{c}"
+        t1 = doc(200 + c) + f"Question: what is the value of item 3 in set {200 + c}?\nAnswer:"
+        reply, m, ttft, _ = generate(t1)
+        first[k] = (t1, reply)
+    out["after_park"] = tail.new()
+    for c in range(1, STEP3_CONVS + 1):
+        k = f"c{c}"
+        t1, reply1 = first[k]
+        t2 = t1 + reply1 + f"\nQuestion: and item 5 in set {200 + c}?\nAnswer:"
+        tail.new()
+        reply, m, ttft, tot = generate(t2)
+        full, comp = restores(tail.new())
+        src = "compressed" if comp else ("full" if full else ("hit" if m.get("cached_tokens") else "miss"))
+        out["turn2"][k] = {"prompt_tokens": m.get("prompt_tokens"),
+                           "cached_tokens": m.get("cached_tokens"),
+                           "ttft_ms": round(ttft * 1000, 2),
+                           "total_ms": round(tot * 1000, 2), "restored_from": src,
+                           "reply": reply}
+        print(f"[{name}] {k} turn 2: CACHED {m.get('cached_tokens')}, from {src}, "
+              f"TTFT {ttft*1000:.1f} ms")
+
+
+WORKLOADS = {"step2": step2_workload, "step3": step3_workload}
 
 
 @app.function(gpu="A100-40GB", volumes={"/hf": hf}, timeout=3600)
-def run(name: str):
+def run(job):
+    exp, name = job
     install_hooks()
     flags, extra_env = CONFIGS[name]
     env = {**os.environ, **extra_env}
@@ -151,29 +243,14 @@ def run(name: str):
     cmd = ["python", "-m", "sglang.launch_server", "--model-path", MODEL,
            "--port", str(PORT), "--log-level", "info", *flags]
     print(" ".join(cmd), extra_env)
-    out = {"config": name, "flags": flags, "env": extra_env, "turn2": {}}
+    out = {"exp": exp, "config": name, "flags": flags, "env": extra_env, "turn2": {}}
     with open(logpath, "w") as log:
         proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env)
         try:
             wait_ready(proc)
-            generate("Warm-up. " + doc(99, 20) + "Summarize:")
-            first = {}
-            for k, n in TRACKED.items():
-                t1 = doc(100 + n, n) + f"Question: what is the value of item 3 in set {100 + n}?\nAnswer:"
-                reply, m, ttft, _ = generate(t1)
-                first[k] = (t1, reply)
-            for i in range(1, 13):
-                generate(doc(i) + "Summarize in one line:")
-            for k, n in TRACKED.items():
-                t1, reply1 = first[k]
-                t2 = t1 + reply1 + f"\nQuestion: and item 5 in set {100 + n}?\nAnswer:"
-                reply, m, ttft, tot = generate(t2)
-                out["turn2"][k] = {"prompt_tokens": m.get("prompt_tokens"),
-                                   "cached_tokens": m.get("cached_tokens"),
-                                   "ttft_ms": round(ttft * 1000, 2),
-                                   "total_ms": round(tot * 1000, 2), "reply": reply}
-                print(f"[{name}] {k} turn 2: prompt {m.get('prompt_tokens')}, CACHED "
-                      f"{m.get('cached_tokens')}, TTFT {ttft*1000:.1f} ms")
+            tail = LogTail(logpath)
+            tail.new()
+            WORKLOADS[exp](name, out, tail)
         finally:
             proc.terminate()
             try:
@@ -181,8 +258,13 @@ def run(name: str):
             except subprocess.TimeoutExpired:
                 proc.kill()
     lines = open(logpath).read().splitlines()
-    out["adacache_log"] = sorted({l.split("adacache", 1)[1][:120] for l in lines if "adacache" in l})
-    print(f"[{name}] adacache log lines: {out['adacache_log'] or 'NONE'}")
+    ada = [l[l.index("adacache"):] for l in lines if "adacache" in l]
+    out["adacache_log"] = ada
+    out["store"] = next((l for l in ada if "cached-state store" in l), None)
+    print(f"[{name}] store: {out['store'] or 'none (stock SGLang path)'}")
+    for l in ada:
+        if any(w in l for w in ("level ", "compressed ", "at cap", "adaptive store")):
+            print(f"[{name}]   {l[:160]}")
     errs = [l for l in lines if "Traceback" in l or "Error" in l]
     if errs:
         print(f"----- {name}: server errors -----\n" + "\n".join(errs[-20:]))
@@ -191,23 +273,32 @@ def run(name: str):
 
 
 @app.local_entrypoint()
-def main(mode: str = "run", configs: str = "roomy,int8,fp8"):
+def main(mode: str = "run", exp: str = "step2", configs: str = ""):
     if mode == "test":
         test.remote()
         return
-    names = configs.split(",")
-    results = {r["config"]: r for r in run.map(names)}
+    names = (configs or DEFAULT_CONFIGS[exp]).split(",")
+    results = {r["config"]: r for r in run.map([(exp, n) for n in names])}
     ref = results.get("roomy")
-    print("\n config  conv  prompt  cached  TTFT_ms  total_ms  reply==roomy")
+    print("\n config    conv  prompt  cached  from        TTFT_ms  total_ms  reply==roomy")
     for name in names:
         for k, t in results[name]["turn2"].items():
             same = "-" if ref is None else str(t["reply"] == ref["turn2"][k]["reply"])
-            print(f" {name:6} {k:>4} {t['prompt_tokens']:>7} {t['cached_tokens']:>7} "
-                  f"{t['ttft_ms']:>8} {t['total_ms']:>9}  {same}")
+            print(f" {name:8} {k:>4} {t['prompt_tokens']:>7} {t['cached_tokens']:>7}  "
+                  f"{t.get('restored_from', '-'):10} {t['ttft_ms']:>8} {t['total_ms']:>9}  {same}")
+    print()
     for name in names:
-        print(f" {name:6} store: {results[name]['adacache_log'] or 'no adacache log line'}")
+        t2 = results[name]["turn2"].values()
+        hits = sum(1 for t in t2 if t["cached_tokens"])
+        comp = sum(1 for t in t2 if t.get("restored_from") == "compressed")
+        same = "-" if ref is None else sum(
+            t["reply"] == ref["turn2"][k]["reply"] for k, t in results[name]["turn2"].items())
+        ttft = sorted(t["ttft_ms"] for t in t2)
+        print(f" {name:8} hits {hits}/{len(ttft)}  from compressed {comp}  "
+              f"median TTFT {ttft[len(ttft) // 2]} ms  replies==roomy {same}  "
+              f"store: {results[name]['store'] or 'stock'}")
     outdir = HERE / "results"
     outdir.mkdir(exist_ok=True)
-    path = outdir / f"step2_{datetime.datetime.now():%Y%m%d_%H%M%S}.json"
+    path = outdir / f"{exp}_{datetime.datetime.now():%Y%m%d_%H%M%S}.json"
     path.write_text(json.dumps(results, indent=2))
     print(f"\nsaved {path}")

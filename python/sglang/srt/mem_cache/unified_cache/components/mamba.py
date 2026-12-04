@@ -937,8 +937,13 @@ class MambaComponent(TreeComponent):
         if slot is None:
             # The tree's states live in the checkpoint pool, which no
             # allocation demand reads: free one cached state outright.
-            self.cache.evict(EvictParams(mamba_num=1))
-            slot = storage.take_checkpoint_slot(sub_pool)
+            # >>> adacache hook: a page-budgeted store can need several evictions (was one) >>>
+            for _ in range(16):
+                self.cache.evict(EvictParams(mamba_num=1))
+                slot = storage.take_checkpoint_slot(sub_pool)
+                if slot is not None:
+                    break
+            # <<< adacache hook <<<
             assert slot is not None, "Can not alloc int8 mamba checkpoint slot"
         return slot
 
