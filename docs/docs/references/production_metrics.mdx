@@ -113,6 +113,9 @@ sglang:spec_num_steps{model_name="meta-llama/Llama-3.1-8B-Instruct"} 3.0
 # HELP sglang:spec_num_draft_tokens Currently active speculative_num_draft_tokens (decouples from steps under topk>1).
 # TYPE sglang:spec_num_draft_tokens gauge
 sglang:spec_num_draft_tokens{model_name="meta-llama/Llama-3.1-8B-Instruct"} 4.0
+# HELP sglang:adaptive_fp8_kv_ratio The share (0-1) of all held KV tokens, running and cached, that adaptive KV precision moved to FP8; only with --enable-adaptive-kv-precision.
+# TYPE sglang:adaptive_fp8_kv_ratio gauge
+sglang:adaptive_fp8_kv_ratio{model_name="meta-llama/Llama-3.1-8B-Instruct"} 0.42
 ```
 
 ## Request-level time per output token (TPOT)

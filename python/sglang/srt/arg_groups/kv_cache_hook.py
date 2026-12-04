@@ -482,6 +482,50 @@ def handle_prefill_only_disable_kv_cache(server_args: Any) -> None:
         )
 
 
+def _validate_adaptive_kv_precision(cfg: Any) -> None:
+    """Reject what else reads, moves or accounts for cached KV pages; the pool and
+    the model are checked where the prefix cache is built."""
+    from sglang.srt.mem_cache.kv_precision.config import AdaptiveKVPrecisionConfig
+
+    if not cfg.enable_adaptive_kv_precision:
+        if cfg.adaptive_kv_precision_stages is not None:
+            raise ValueError(
+                "--adaptive-kv-precision-stages requires --enable-adaptive-kv-precision."
+            )
+        return
+    AdaptiveKVPrecisionConfig.from_pairs(cfg.adaptive_kv_precision_stages)
+    if not current_platform.is_cuda():
+        raise ValueError("--enable-adaptive-kv-precision requires an NVIDIA GPU.")
+    conflicts = {
+        "--disable-radix-cache": cfg.disable_radix_cache,
+        "--radix-cache-backend": cfg.radix_cache_backend is not None,
+        "--enable-hierarchical-cache": cfg.enable_hierarchical_cache,
+        "--enable-lmcache": cfg.enable_lmcache,
+        "--enable-flexkv": cfg.enable_flexkv,
+        "--enable-unified-cache-external-linker": (
+            cfg.enable_unified_cache_external_linker
+        ),
+        "--enable-unified-memory": cfg.enable_unified_memory,
+        "--enable-hisparse": cfg.enable_hisparse,
+        "--enable-session-radix-cache": cfg.enable_session_radix_cache,
+        "--enable-streaming-session": cfg.enable_streaming_session,
+        "--enable-prefill-weight-versions": cfg.enable_prefill_weight_versions,
+        "--speculative-algorithm": cfg.speculative_algorithm is not None,
+        "--dllm-algorithm": cfg.dllm_algorithm is not None,
+        "--disaggregation-mode": cfg.disaggregation_mode != "null",
+        "--pp-size > 1": cfg.pp_size > 1,
+        "--dcp-size > 1": cfg.dcp_size > 1,
+        "--attn-cp-size > 1": cfg.attn_cp_size > 1,
+        "--kv-events-config": cfg.kv_events_config is not None,
+        "--kv-canary": cfg.kv_canary != "none",
+    }
+    for flag, is_set in conflicts.items():
+        if is_set:
+            raise ValueError(
+                f"--enable-adaptive-kv-precision is not supported with {flag}."
+            )
+
+
 def handle_cache_compatibility(server_args: Any) -> None:
     cfg = resolving_view(server_args)
     if (
@@ -529,6 +573,8 @@ def handle_cache_compatibility(server_args: Any) -> None:
 
         # Building the strategy checks its cost coefficients.
         StateCostStrategy(**(cfg.radix_eviction_policy_config or {}))
+
+    _validate_adaptive_kv_precision(cfg)
 
     if cfg.enable_hierarchical_cache and cfg.disable_radix_cache:
         raise ValueError(

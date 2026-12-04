@@ -194,6 +194,20 @@ class TestWindowPoolMetrics(CustomTestCase):
         }
         self.assertEqual(custom, {"x"})
 
+    def test_adaptive_fp8_ratio_has_no_sample_when_off(self):
+        """A pool the user runs in FP8 must not read as adaptively converted."""
+        for ratio, expected in ((None, []), (0.25, [0.25])):
+            registry = prometheus_client.CollectorRegistry()
+            stats = SchedulerStats(adaptive_fp8_kv_ratio=ratio)
+            _collector(registry).log_stats(stats)
+            samples = [
+                sample.value
+                for family in registry.collect()
+                for sample in family.samples
+                if sample.name == "sglang:adaptive_fp8_kv_ratio"
+            ]
+            self.assertEqual(samples, expected)
+
     def test_a_draft_only_window_reports_its_capacity(self):
         """BUG REGRESSION. A fused draft's own window must report its capacity
         when the target has no window layers."""

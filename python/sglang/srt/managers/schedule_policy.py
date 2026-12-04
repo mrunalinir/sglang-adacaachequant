@@ -438,6 +438,7 @@ class SchedulePolicy:
         if (
             cache.disable
             or self.enable_hierarchical_cache
+            or get_memory().enable_adaptive_kv_precision
             or cache.cache_controller is not None
             or getattr(cache, "is_swa_enabled", False)
             or getattr(cache, "is_mamba_enabled", False)

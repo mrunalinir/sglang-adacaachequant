@@ -147,6 +147,8 @@ if TYPE_CHECKING:
     from sglang.srt.managers.cache_controller import HiCacheAck
     from sglang.srt.managers.req import Req, ReqKvInfo
     from sglang.srt.mem_cache.cache_init_params import CacheInitParams
+    from sglang.srt.mem_cache.kv_precision.config import AdaptiveKVPrecisionConfig
+    from sglang.srt.mem_cache.kv_precision.tier import AdaptiveKVPrecision
     from sglang.srt.mem_cache.unified_cache.unified_tree_core_interface import (
         BaseEvictionResult,
     )
@@ -233,6 +235,8 @@ class UnifiedRadixCache(BasePrefixCache):
     # Whether storage can hold Full KV past its last SWA window, a gap the cache
     # then heals: a buffer-mode Full + SWA cache, resolved in init_hicache.
     _heals_storage_swa_gap: bool = False
+    # Keeps the coldest cached KV in FP8 on the device; built by the registry.
+    adaptive_precision: Optional[AdaptiveKVPrecision] = None
 
     def __init__(
         self,
@@ -514,6 +518,8 @@ class UnifiedRadixCache(BasePrefixCache):
         self._discard_restore_backups()
         self.tree_core.reset()
         self.session_refs.reset()
+        if self.adaptive_precision is not None:
+            self.adaptive_precision.clear()
 
         # Reset Controller.
         self.session.slots.clear()
@@ -553,6 +559,43 @@ class UnifiedRadixCache(BasePrefixCache):
             self.enable_storage = self.cache_controller.enable_storage
 
         self.tree_core.kv_events.record_all_cleared()
+
+    def init_adaptive_precision(
+        self,
+        config: AdaptiveKVPrecisionConfig,
+        *,
+        families: Sequence[str],
+        forward_stream: Optional[torch.Stream],
+    ) -> None:
+        """Attach the FP8 tier; its nodes are the tree's host-only nodes."""
+        from sglang.srt.mem_cache.kv_precision.build import (
+            build_codec,
+            check_pool,
+            num_slots_of,
+        )
+        from sglang.srt.mem_cache.kv_precision.tier import AdaptiveKVPrecision
+
+        allocator = self.token_to_kv_pool_allocator
+        check_pool(allocator=allocator, families=families)
+        if not self.tree_core.supports_adaptive_precision:
+            raise ValueError(
+                "--enable-adaptive-kv-precision is not supported by "
+                f"{type(self.tree_core).__name__}."
+            )
+        self.tree_core.set_hicache_enabled()
+        # Nodes get a host value only when cooled, never on insert.
+        self.is_write_back = True
+        storage, sub_pool = self.components[BASE_COMPONENT_TYPE].storage_and_sub_pool()
+        self.adaptive_precision = AdaptiveKVPrecision(
+            config=config,
+            tree_core=self.tree_core,
+            allocator=allocator,
+            storage=storage,
+            sub_pool=sub_pool,
+            codec=build_codec(allocator=allocator, stream=forward_stream),
+            num_slots=num_slots_of(allocator),
+            apply_result=self._apply_eviction_result,
+        )
 
     def init_hicache(self, server_args: ServerArgs, params: CacheInitParams) -> None:
         """Initialize HiCache infrastructure."""
@@ -1082,6 +1125,11 @@ class UnifiedRadixCache(BasePrefixCache):
             return EvictResult()
         start_time = time.perf_counter()
         tracker = {ct: 0 for ct in self.tree_components}
+
+        if self.adaptive_precision is not None:
+            freed = self.adaptive_precision.reclaim(params.num_tokens)
+            self.update_eviction_metrics(freed, start_time)
+            return EvictResult(num_tokens_evicted=freed)
 
         if (
             demand is None
@@ -1998,6 +2046,8 @@ class UnifiedRadixCache(BasePrefixCache):
         self, host_frees: dict[ComponentType, list[torch.Tensor]]
     ) -> None:
         # Free per component host-pool slots, consuming each entry as it frees.
+        if self.adaptive_precision is not None:
+            self.adaptive_precision.free_rows(host_frees.pop(BASE_COMPONENT_TYPE, []))
         for ct in list(host_frees):
             self.components[ct].free_host_values(host_frees.pop(ct))
 
@@ -2458,6 +2508,8 @@ class UnifiedRadixCache(BasePrefixCache):
         req=None,
     ) -> bool:
         """Load evicted KV data from host back to device (H→D)."""
+        if self.adaptive_precision is not None:
+            return self.adaptive_precision.restore(node_id, mem_quota=mem_quota)
         if self.cache_controller is None:
             return False
 
@@ -4785,6 +4837,9 @@ class UnifiedRadixCache(BasePrefixCache):
 
     def check_hicache_events(self) -> None:
         """Called per scheduler step to poll async HiCache events."""
+        if self.adaptive_precision is not None:
+            self.adaptive_precision.step()
+            return
         if self.linker is not None:
             finish_counts = torch.tensor(
                 [self.linker.num_completed_offloads()],
@@ -5084,14 +5139,25 @@ class UnifiedRadixCache(BasePrefixCache):
         self.uocr_doc_reuse = doc_reuse
         self.session.uocr_doc_reuse = doc_reuse
 
+    def adaptive_fp8_kv_ratio(self) -> Optional[float]:
+        if self.adaptive_precision is None:
+            return None
+        return self.adaptive_precision.kv_ratio
+
+    def _carrier_tokens(self) -> int:
+        """Pool tokens under FP8 pages; dropping those pages returns them."""
+        if self.adaptive_precision is None:
+            return 0
+        return self.adaptive_precision.carrier_tokens
+
     def evictable_size(self) -> int:
-        return self.tree_core.evictable_size()
+        return self.tree_core.evictable_size() + self._carrier_tokens()
 
     def protected_size(self) -> int:
         return self.full_protected_size()
 
     def full_evictable_size(self) -> int:
-        return self.tree_core.full_evictable_size()
+        return self.tree_core.full_evictable_size() + self._carrier_tokens()
 
     def full_protected_size(self) -> int:
         return self.tree_core.full_protected_size() + (
@@ -5146,6 +5212,11 @@ class UnifiedRadixCache(BasePrefixCache):
             f"Available full tokens: {full_available_size + full_evictable} "
             f"(full_available_size={full_available_size} + full_evictable_size_={full_evictable})"
         ]
+        if self.adaptive_precision is not None:
+            lines.append(
+                f"FP8 cached tokens: {self.adaptive_precision.fp8_tokens} "
+                f"(in {self.adaptive_precision.carrier_tokens} evictable pool tokens)"
+            )
         for ct in self.tree_components:
             if ct == BASE_COMPONENT_TYPE:
                 continue

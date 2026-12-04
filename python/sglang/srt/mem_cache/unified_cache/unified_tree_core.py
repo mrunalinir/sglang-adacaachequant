@@ -673,6 +673,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
 
     supports_rotation_base = True
     supports_joint_eviction = True
+    supports_adaptive_precision = True
 
     def rotation_base_of(self, node_id: NodeId) -> Optional[int]:
         """Logical-page KV sharding: the node's chain rotation base, or None
@@ -2261,6 +2262,24 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                 )
             comp.drive_host_eviction(
                 num_tokens,
+                result.tracker,
+                result.device_frees,
+                result.host_frees,
+                cache_actions=result.cache_actions,
+            )
+        return result
+
+    def full_host_duplicate_tokens(self) -> int:
+        return sum(
+            len(node.component_data[BASE_COMPONENT_TYPE].host_value)
+            for node in self.full_host_duplicates.values()
+        )
+
+    def release_full_host_duplicates(self) -> DriveHostEvictionResult:
+        result = DriveHostEvictionResult()
+        if self.full_host_duplicates:
+            self._reclaim_full_host_duplicates(
+                sys.maxsize,
                 result.tracker,
                 result.device_frees,
                 result.host_frees,

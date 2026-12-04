@@ -9,6 +9,7 @@ from unittest import mock
 
 from sglang.srt.environ import envs
 from sglang.srt.mem_cache.cache_init_params import CacheInitParams
+from sglang.srt.mem_cache.kv_precision.config import AdaptiveKVPrecisionConfig
 from sglang.srt.mem_cache.memory_pool import ReqToTokenPool
 from sglang.srt.mem_cache.unified_cache import tree_core_registry
 from sglang.srt.mem_cache.unified_cache.component_type import ComponentType
@@ -195,6 +196,7 @@ class TreeCoreDefaultCompatibilityTest(CustomTestCase):
     def test_session_and_custom_components_use_python(self):
         for overrides in (
             {"enable_session_radix_cache": True},
+            {"adaptive_kv_precision": AdaptiveKVPrecisionConfig()},
             {
                 "component_registry_override": {
                     FAMILY_OF[ComponentType.FULL]: _StubFullComponent

@@ -230,6 +230,12 @@ def create_unified_radix_cache(
             TREE_STATE: MlxAuxiliaryStateComponent,
         }
     cache = (cache_class or UnifiedRadixCache)(params)
+    if params.adaptive_kv_precision is not None:
+        cache.init_adaptive_precision(
+            params.adaptive_kv_precision,
+            families=[slot.family for slot in params.tree_slots],
+            forward_stream=ctx.tp_worker.model_runner.forward_stream,
+        )
     if (
         ctx.enable_hierarchical_cache
         or get_disagg().disaggregation_decode_retraction_backup == "host_pool"

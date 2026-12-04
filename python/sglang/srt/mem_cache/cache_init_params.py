@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Optional
 import torch
 
 from sglang.srt.mem_cache.events import KvEventLoraNames
+from sglang.srt.mem_cache.kv_precision.config import AdaptiveKVPrecisionConfig
 
 if TYPE_CHECKING:
     from sglang.srt.mem_cache.allocator import BaseTokenToKVPoolAllocator
@@ -42,6 +43,8 @@ class CacheInitParams:
         default_factory=KvEventLoraNames
     )
     enable_session_radix_cache: bool = False
+    # None keeps the whole prefix cache at the pool's precision.
+    adaptive_kv_precision: Optional[AdaptiveKVPrecisionConfig] = None
 
     enable_mamba_extra_buffer: bool = False
     enable_mamba_extra_buffer_lazy: bool = False

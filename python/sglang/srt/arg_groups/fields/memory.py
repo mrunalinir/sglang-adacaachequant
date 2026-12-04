@@ -6,6 +6,7 @@ import json
 from typing import (
     Any,
     Dict,
+    List,
     Optional,
 )
 
@@ -101,6 +102,32 @@ class Memory(msgspec.Struct):
     radix_cache_backend: A[
         Optional[str],
         "Name of a radix-cache backend previously registered via register_radix_cache_backend. Omit this flag to use the built-in default cache selection chain.",
+    ] = None
+
+    enable_adaptive_kv_precision: A[
+        bool,
+        Arg(
+            help=(
+                "Hold the least recently used part of the prefix cache in FP8 under "
+                "load, inside the BF16 KV pool, and restore it to BF16 on a hit. The "
+                "part grows with KV pool usage by --adaptive-kv-precision-stages; KV "
+                "is evicted once the last stage is reached and the pool is full. A "
+                "restored prefix carries the FP8 rounding. Supports full-attention "
+                "MHA models with a BF16 KV pool on NVIDIA GPUs."
+            ),
+        ),
+    ] = False
+    adaptive_kv_precision_stages: A[
+        Optional[List[List[float]]],
+        Arg(
+            help=(
+                "Stages of --enable-adaptive-kv-precision as a JSON list of "
+                "[pool usage, FP8 fraction] pairs, ascending in both. The FP8 "
+                "fraction is of the cached tokens no running request holds. "
+                "Default: '[[0.7, 0.25], [0.8, 0.5], [0.9, 0.75]]'."
+            ),
+            type_parser=json.loads,
+        ),
     ] = None
 
     # -------------------------------------------------------------------------

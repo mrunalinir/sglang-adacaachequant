@@ -752,6 +752,10 @@ class BasePrefixCache(ABC, PrefixCacheTrait):
     def full_evictable_size(self):
         return 0
 
+    def adaptive_fp8_kv_ratio(self) -> Optional[float]:
+        """Part of the held KV that adaptive precision moved to FP8; None when off."""
+        return None
+
     def window_evictable_size(self, sub_pool: str) -> int:
         """Evictable tokens of one window sub-pool."""
         return 0

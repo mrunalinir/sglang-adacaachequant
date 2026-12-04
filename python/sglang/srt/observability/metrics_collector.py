@@ -98,12 +98,15 @@ class SchedulerStats:
     # total_kv_bytes_usage: share of the unified memory pool's bytes in used (non-evictable) full and swa
     #                   pages; None (no sample) unless the pool is unified with a full band, exactly
     #                   one swa band and no state band.
+    # adaptive_fp8_kv_ratio: part of the held KV tokens that --enable-adaptive-kv-precision moved to
+    #                   FP8; None (no sample) when it is off, whatever dtype the pool itself has.
     token_usage: float = 0.0
     full_token_usage: float = 0.0
     window_token_usage: Dict[str, float] = field(default_factory=dict)
     swa_token_usage: float = 0.0
     mamba_usage: float = 0.0
     total_kv_bytes_usage: Optional[float] = None
+    adaptive_fp8_kv_ratio: Optional[float] = None
 
     # Absolute token counts for the full-attention KV cache pool.
     # Invariant: kv_available_tokens + kv_evictable_tokens + kv_used_tokens <= max_total_num_tokens
@@ -454,6 +457,13 @@ class SchedulerMetricsCollector(_StatLoggerDIMixin):
         self.total_kv_bytes_usage = Gauge(
             name="sglang:total_kv_bytes_usage",
             documentation="The share of the unified memory pool's bytes in used (non-evictable) full and SWA pages; only for unified pools of a full band and exactly one SWA band, with no state band.",
+            labelnames=labels.keys(),
+            multiprocess_mode="mostrecent",
+        )
+
+        self.adaptive_fp8_kv_ratio = Gauge(
+            name="sglang:adaptive_fp8_kv_ratio",
+            documentation="The share (0-1) of all held KV tokens, running and cached, that adaptive KV precision moved to FP8; only with --enable-adaptive-kv-precision.",
             labelnames=labels.keys(),
             multiprocess_mode="mostrecent",
         )
@@ -1759,6 +1769,8 @@ class SchedulerMetricsCollector(_StatLoggerDIMixin):
         self._log_gauge(self.mamba_usage, stats.mamba_usage)
         if stats.total_kv_bytes_usage is not None:
             self._log_gauge(self.total_kv_bytes_usage, stats.total_kv_bytes_usage)
+        if stats.adaptive_fp8_kv_ratio is not None:
+            self._log_gauge(self.adaptive_fp8_kv_ratio, stats.adaptive_fp8_kv_ratio)
 
         # Absolute token counts
         self._log_gauge(self.num_used_tokens, stats.num_used_tokens)

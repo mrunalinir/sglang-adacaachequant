@@ -620,6 +620,22 @@ class UnifiedTreeCoreInterface(ABC):
         """Evict a component's host-side resources; no-op if the component is absent."""
         ...
 
+    # Whether the core can serve a lossy host tier (adaptive KV precision), whose
+    # copies are dropped as soon as the node has a device value again.
+    supports_adaptive_precision: bool = False
+
+    def full_host_duplicate_tokens(self) -> int:
+        """FULL tokens held on both tiers, pinned host values included."""
+        raise NotImplementedError(
+            f"{type(self).__name__} does not count Full host duplicates"
+        )
+
+    def release_full_host_duplicates(self) -> DriveHostEvictionResult:
+        """Free the FULL host value of every unpinned node that also has a device one."""
+        raise NotImplementedError(
+            f"{type(self).__name__} does not release Full host duplicates"
+        )
+
     @abstractmethod
     def evict_excess_path_states(
         self,

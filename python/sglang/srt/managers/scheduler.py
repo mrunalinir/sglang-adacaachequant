@@ -4528,6 +4528,7 @@ class Scheduler(
         # (_should_defer_prefill) or ranks enter different collectives.
         if (
             self.enable_hierarchical_cache
+            or get_memory().enable_adaptive_kv_precision
             or get_memory().enable_flexkv
             or (
                 self.enable_unified_cache_external_linker
