@@ -1,6 +1,7 @@
 """Deploy this branch's SGLang on Modal: Qwen/Qwen3.5-0.8B served with
 --enable-adaptive-kv-precision (fp8 tier for the full-attention KV and the GDN
-states).
+states), with the flags of load-adaptive-llm-serving's bf16 baseline
+(sglang_setup/bf16_serve.py) otherwise.
 
 Image: stock SGLang built at our base commit (the same build steps as
 modal_run.py, so Modal reuses that cached build), then every file this branch
@@ -12,6 +13,9 @@ adacache/ is not on the path: the cached states use the core state pool.
 Commands (from the fork root):
   modal deploy adacache/modal_deploy.py     # build and deploy
   python adacache/modal_deploy.py           # smoke test the deployed app
+  python adacache/modal_deploy.py bench <load-adaptive-llm-serving dir>
+      # run its experiments/hicache_sharegpt_4rps.py in the server's container,
+      # unmodified; results go to that repo's experiments/results/
 The server scales to zero 10 minutes after the last call.
 """
 import hashlib
@@ -29,8 +33,14 @@ APP_NAME = "sglang-adaptive-precision"
 SGLANG_REPO = "https://github.com/sgl-project/sglang.git"
 SGLANG_SHA = "0c0bbf2e6d2c9bc9845e781b28692d456f33f773"   # the branch's base commit
 MODEL = "Qwen/Qwen3.5-0.8B"
+REVISION = "2fc06364715b967f1860aea9cf38778875588b17"   # as bf16_serve.py
 PORT = 30000
-FLAGS = ["--enable-adaptive-kv-precision", "--enable-metrics"]
+FLAGS = ["--revision", REVISION, "--dtype", "bfloat16", "--enable-metrics",
+         "--enable-cache-report", "--enable-adaptive-kv-precision"]
+GPU = "A100-80GB"
+# Read once a second during a benchmark; the benchmark's own poller skips these.
+ADAPTIVE_GAUGES = ("sglang:adaptive_fp8_kv_ratio", "sglang:adaptive_fp8_state_ratio",
+                   "sglang:full_token_usage", "sglang:mamba_usage")
 PATH = "/root/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 FORK = Path(__file__).resolve().parent.parent
 
@@ -102,7 +112,7 @@ hf = modal.Volume.from_name("hf-cache", create_if_missing=True)
 app = modal.App(APP_NAME, image=image)
 
 
-@app.cls(gpu="A100-40GB", volumes={"/hf": hf}, timeout=1800, startup_timeout=1800,
+@app.cls(gpu=GPU, volumes={"/hf": hf}, timeout=1800, startup_timeout=1800,
          scaledown_window=600, max_containers=1)
 class Server:
     @modal.enter()
@@ -129,8 +139,10 @@ class Server:
     def info(self) -> dict:
         lines = Path("/tmp/server.log").read_text().splitlines()
         keep = ("Adaptive", "adaptive", "mamba", "max_total_num_tokens", "int8")
+        gpu = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,driver_version",
+                              "--format=csv,noheader"], capture_output=True, text=True).stdout
         return {"manifest": json.loads(Path("/branch/manifest.json").read_text())["commit"],
-                "cmd": self.proc.args, "log": [l for l in lines if any(k in l for k in keep)][-40:]}
+                "gpu": gpu.strip(), "cmd": self.proc.args, "log": [l for l in lines if any(k in l for k in keep)][-40:]}
 
     @modal.method()
     def generate(self, body: dict) -> dict:
@@ -146,6 +158,46 @@ class Server:
         wanted = ("adaptive_fp8", "token_usage", "mamba_usage", "cache_hit_rate")
         return {l.split("{")[0]: float(l.rsplit(" ", 1)[1]) for l in text.splitlines()
                 if not l.startswith("#") and any(w in l for w in wanted)}
+
+    @modal.method()
+    def run_benchmark(self, files: dict, script: str, args: list) -> dict:
+        """Write ``files`` (relative path -> bytes) to a scratch repo, run ``script``
+        there against this server, and return its output and result files."""
+        import threading
+
+        repo = Path(tempfile.mkdtemp(prefix="bench-"))
+        for rel, data in files.items():
+            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (repo / rel).write_bytes(data)
+        out = repo / "out" / "run.jsonl"
+        out.parent.mkdir()
+        samples, stop = [], threading.Event()
+
+        def poll():
+            t0 = time.time()
+            while not stop.wait(1.0):
+                text = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/metrics", timeout=30).read().decode()
+                row = {"t": round(time.time() - t0, 1)}
+                for line in text.splitlines():
+                    name = line.split("{")[0]
+                    if name in ADAPTIVE_GAUGES:
+                        row[name.split(":")[1]] = float(line.rsplit(" ", 1)[1])
+                samples.append(row)
+
+        poller = threading.Thread(target=poll, daemon=True)
+        poller.start()
+        cmd = [sys.executable, "-u", script, "run", "--endpoint", f"http://127.0.0.1:{PORT}",
+               "--model", MODEL, "--out", str(out), *args]
+        run = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
+        stop.set()
+        poller.join()
+        results = {p.name: p.read_bytes() for p in out.parent.iterdir()}
+        keep = ("Adaptive", "adaptive fp8 state: ", "Traceback", "Error")
+        log = [l for l in Path("/tmp/server.log").read_text().splitlines()
+               if any(k in l for k in keep)]
+        return {"returncode": run.returncode, "stdout": run.stdout + run.stderr,
+                "results": results, "adaptive": samples, "server_log": log[-200:],
+                "cmd": cmd, "server_cmd": self.proc.args}
 
     @modal.method()
     def log_tail(self, n: int = 60) -> str:
@@ -179,5 +231,40 @@ def smoke():
     print(json.dumps(server.metrics.remote(), indent=1))
 
 
+def bench(repo: str):
+    """Run load-adaptive-llm-serving's ShareGPT replay on the deployed server."""
+    repo = Path(repo).resolve()
+    rels = ["experiments/hicache_sharegpt_4rps.py", "experiments/server_metrics.py",
+            "data/ShareGPT_subset_256.json"]
+    files = {rel: (repo / rel).read_bytes() for rel in rels}
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True,
+                            text=True).stdout.strip()
+    server = modal.Cls.from_name(APP_NAME, "Server")()
+    info = server.info.remote()
+    print(f"GPU {info['gpu']}; SGLang branch commit {info['manifest']}; benchmark commit {commit}")
+    out = server.run_benchmark.remote(files, rels[0], [])
+    print(out["stdout"])
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    dest = repo / "experiments" / "results" / f"sharegpt256_4rps_adaptive_{stamp}"
+    dest.mkdir(parents=True)
+    for name, data in out["results"].items():
+        (dest / name).write_bytes(data)
+    meta = {"gpu": info["gpu"], "sglang_branch_commit": info["manifest"],
+            "benchmark_commit": commit, "server_cmd": out["server_cmd"], "client_cmd": out["cmd"]}
+    (dest / "env.json").write_text(json.dumps(meta, indent=1))
+    (dest / "adaptive_metrics.json").write_text(json.dumps(out["adaptive"]))
+    (dest / "server_log_adaptive.txt").write_text("\n".join(out["server_log"]))
+    peak = {k: max((r.get(k, 0.0) for r in out["adaptive"]), default=0.0)
+            for k in ("adaptive_fp8_kv_ratio", "adaptive_fp8_state_ratio",
+                      "full_token_usage", "mamba_usage")}
+    print("peaks during the run:", json.dumps(peak))
+    print(f"saved to {dest}")
+    if out["returncode"]:
+        raise SystemExit(f"benchmark exited with {out['returncode']}")
+
+
 if __name__ == "__main__":
-    smoke()
+    if sys.argv[1:2] == ["bench"]:
+        bench(sys.argv[2])
+    else:
+        smoke()
