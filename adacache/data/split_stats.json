@@ -1,0 +1,40 @@
+{
+ "sharegpt_sha256": "35f0e213ce091ed9b9af2a1f0755e9d39f9ccec34ab281cd4ca60d70f6479ba4",
+ "valid": 58766,
+ "joined_conversations": 337,
+ "long_candidates": 0,
+ "candidate_tokens_p10_p50_p90_max": [
+  null,
+  null,
+  null,
+  null
+ ],
+ "count_check_chars_plain_template": [],
+ "long_qualifying": 0,
+ "error": "only 0 conversations meet the long rule (need 256)",
+ "set1_team": {
+  "conversations": 256,
+  "requests": 923,
+  "prompt_tokens_p10": 22,
+  "prompt_tokens_p50": 592,
+  "prompt_tokens_p90": 1697,
+  "prompt_tokens_max": 2980
+ },
+ "set2": {
+  "conversations": 256,
+  "requests": 924,
+  "prompt_tokens_p10": 22,
+  "prompt_tokens_p50": 573,
+  "prompt_tokens_p90": 1674,
+  "prompt_tokens_max": 3549
+ },
+ "set3": {
+  "conversations": 256,
+  "requests": 932,
+  "prompt_tokens_p10": 25,
+  "prompt_tokens_p50": 658,
+  "prompt_tokens_p90": 1711,
+  "prompt_tokens_max": 6280
+ },
+ "all_ids_distinct": true
+}

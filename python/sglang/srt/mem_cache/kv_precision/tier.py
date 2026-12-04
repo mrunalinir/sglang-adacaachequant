@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Callable, Iterator, Optional
@@ -29,6 +30,11 @@ _FULL = ComponentType.FULL
 _MIN_PASS_POOL_FRACTION = 1 / 64
 # Arbitrary; bounds the GPU work one scheduler step adds.
 _MAX_PASS_TOKENS = 32768
+# >>> adacache: KV tier band. The FP8 target goes up as soon as usage reaches a
+# stage, and down only once usage is this far below the stage that set it.
+# Cooling frees pool space, so without it the target flips at every threshold.
+_HYSTERESIS = float(os.environ.get("ADACACHE_KV_HYSTERESIS", "0.10"))
+# <<< adacache <<<
 
 
 class AdaptiveKVPrecision:
@@ -89,6 +95,7 @@ class AdaptiveKVPrecision:
         # (FP8 tokens, BF16 tokens) at which no further node could be cooled.
         self._stalled_at: Optional[tuple[int, int]] = None
         self._logged_target = 0.0
+        self._held_target = 0.0  # adacache: KV tier band
 
     @property
     def fp8_tokens(self) -> int:
@@ -120,7 +127,7 @@ class AdaptiveKVPrecision:
         """Cool least recently used nodes up to the current load's target."""
         self._release_duplicates()
         usage = 1.0 - self._available() / self._pool_tokens
-        target = self._config.target_fraction(usage)
+        target = self._held_target_for(usage)  # adacache: KV tier band
         self._log_target(target, usage)
         deficit = int(target * self._unlocked_tokens()) - self.fp8_tokens
         if deficit < self._pass_tokens:
@@ -130,6 +137,18 @@ class AdaptiveKVPrecision:
             return
         cooled = self._cool_tokens(min(deficit, _MAX_PASS_TOKENS))
         self._stalled_at = None if cooled else state
+
+    def _held_target_for(self, usage: float) -> float:
+        """Stage target with a band (adacache): up at a stage, down only below it."""
+        target = self._config.target_fraction(usage)
+        if target >= self._held_target:
+            self._held_target = target
+        else:
+            entry = next((st.usage for st in self._config.stages
+                          if st.fp8_fraction == self._held_target), 0.0)
+            if usage < entry - _HYSTERESIS:
+                self._held_target = target
+        return self._held_target
 
     def _cool_tokens(self, num_tokens: int) -> int:
         cooled = 0
