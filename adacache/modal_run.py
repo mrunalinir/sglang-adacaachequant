@@ -49,6 +49,7 @@ Commands (from the fork root):
   modal run adacache/modal_run.py --mode test                 # CPU only, no GPU
   modal run adacache/modal_run.py --exp step2
   modal run adacache/modal_run.py --exp step3
+  modal run adacache/modal_run.py --exp step9       # team harness + ShareGPT-256, ~1 h
 """
 import datetime
 import json
@@ -63,8 +64,13 @@ import modal
 
 HERE = Path(__file__).resolve().parent          # adacache/
 FORK = HERE.parent
+# project/load-adaptive-llm-serving. Only meaningful on the laptop: inside the
+# container this file sits at /root/modal_run.py and the mounts already exist.
+HARNESS = (FORK.parents[1] if modal.is_local() else Path("/")) / "load-adaptive-llm-serving"
 if modal.is_local():
     assert (FORK / "python" / "pyproject.toml").exists(), f"not the fork root: {FORK}"
+    assert (HARNESS / "data" / "ShareGPT_subset_256.json").exists(), (
+        f"team harness not found at {HARNESS} (needed for the image mounts)")
 
 SGLANG_REPO = "https://github.com/sgl-project/sglang.git"
 SGLANG_SHA = "0c0bbf2e6d2c9bc9845e781b28692d456f33f773"   # our fork's base commit
@@ -90,9 +96,15 @@ image = (
         "cd /sgl/python && (pip install . > /tmp/build.log 2>&1 "
         "|| (grep -n -i -E 'error|failed' /tmp/build.log | tail -n 40; "
         "echo '----- last 120 lines -----'; tail -n 120 /tmp/build.log; exit 1))")
+    .pip_install("aiohttp")
     .env({"PYTHONPATH": "/fork"})
     .add_local_dir(HERE, "/fork/adacache",
                    ignore=["**/__pycache__", "**/*.pyc", "results/**"])
+    # team harness (load-adaptive-llm-serving, next to sglang-setup/) for step9
+    .add_local_dir(HARNESS / "experiments", "/harness/experiments",
+                   ignore=["results/**", "**/__pycache__", "**/*.pyc"])
+    .add_local_file(HARNESS / "data" / "ShareGPT_subset_256.json",
+                    "/harness/data/ShareGPT_subset_256.json")
 )
 for rel in HOOKED:
     image = image.add_local_file(FORK / "python" / rel, f"/fork/hooked/{rel}")
@@ -476,10 +488,250 @@ def serve_and_run(exp, name, variant):
     return out
 
 
+
+# ============================== Step 9 ======================================
+# End-to-end on the team's data and harness (load-adaptive-llm-serving):
+#   data    data/ShareGPT_subset_256.json: 256 conversations (length-stratified
+#           from ShareGPT V3), every turn used (923 requests).
+#   load    experiments/hicache_sharegpt_4rps.py, run unchanged: multi-turn
+#           replay with the dataset's own replies as history, Poisson 4 RPS,
+#           max 32 in flight, seed 42, greedy, ignore_eos, file order.
+#   quality the same scoring as experiments/quality.py (logprobs of the
+#           ShareGPT reply, top-20, turns <= 8192 tokens, KL vs the reference),
+#           but visited turn by turn across all 256 conversations, so each
+#           conversation is parked while the other 255 run and comes back
+#           through the cache (restored, compressed or recomputed).
+# All configs run one after another on ONE A100 with the same commit, model
+# revision, dtype and server flags as the team baselines.
+REV = "2fc06364715b967f1860aea9cf38778875588b17"
+COMMON9 = ["--revision", REV, "--dtype", "bfloat16", "--enable-metrics", "--enable-cache-report"]
+TIGHT9 = ["--mem-fraction-static", "0.75"]
+STORE9 = COMMON9 + TIGHT9 + ["--max-mamba-cache-size", "80", "--enable-int8-mamba-checkpoint",
+                             "--int8-mamba-ckpt-size", "256"]
+CONFIGS9 = {   # same state memory for stock / int8all / fp8all / adaptive:
+    # 144 fp32 slots = 80 fp32 slots + 256 one-byte pages (= 64 fp32 states)
+    "default": (COMMON9, {}),                                  # team baseline 1 flags, reference
+    "stock": (COMMON9 + TIGHT9 + ["--max-mamba-cache-size", "144"], {}),   # evict + recompute
+    "int8all": (STORE9, {"ADACACHE_CKPT_FORMAT": "int8"}),     # SGLang int8 checkpoints
+    "fp8all": (STORE9, {"ADACACHE_CKPT_FORMAT": "fp8"}),
+    "adaptive": (STORE9, {"ADACACHE_ADAPTIVE": "1", "ADACACHE_CKPT_FORMAT": "fp8"}),
+}
+COMPRESSED_STORE9 = ("int8all", "fp8all")
+results_vol = modal.Volume.from_name("adacache-results", create_if_missing=True)
+
+
+def quality_items():
+    """Tokenized turns, same selection as experiments/quality.py collect."""
+    import sys
+    sys.path.insert(0, "/harness/experiments")
+    import quality as Q
+    from transformers import AutoTokenizer
+    tok = AutoTokenizer.from_pretrained(MODEL, revision=REV)
+    convs = {}
+    for conv_id, turn, history, reply in Q.chat_turns(Path("/harness/data/ShareGPT_subset_256.json")):
+        full = Q.token_ids(tok, history + [{"role": "assistant", "content": reply}])
+        start = Q.reply_start(Q.token_ids(tok, history, add_generation_prompt=True), full)
+        if start == len(full) or len(full) > Q.MAX_TOKENS:
+            continue
+        convs.setdefault(conv_id, []).append((turn, full, start))
+    order = []           # turn by turn across conversations (file order)
+    depth = max(len(v) for v in convs.values())
+    for k in range(depth):
+        for conv_id, items in convs.items():
+            if k < len(items):
+                order.append((conv_id,) + items[k])
+    return order
+
+
+def quality_pass(name, tail, items, ref):
+    import sys
+    sys.path.insert(0, "/harness/experiments")
+    import quality as Q
+    one = {"max_new_tokens": 1, "temperature": 0}
+    recs, keep = [], {}
+    for i, (conv_id, turn, full, start) in enumerate(items):
+        tail.new()
+        h, _ = post({"input_ids": full[:start], "sampling_params": one})   # the return: restore / recompute
+        full_n, comp_n = restores(tail.new())
+        r, _ = post({"input_ids": full, "sampling_params": one, "return_logprob": True,
+                     "logprob_start_len": start, "top_logprobs_num": Q.TOP_K})
+        m = r["meta_info"]
+        pairs = [(lp, top) for lp, top in zip(m["input_token_logprobs"], m["input_top_logprobs"])
+                 if lp[0] is not None and top]
+        lps = [lp[0] for lp, _ in pairs]
+        top = [{t[1]: t[0] for t in tp} for _, tp in pairs]
+        ids = [lp[1] for lp, _ in pairs]
+        cached = h["meta_info"].get("cached_tokens") or 0
+        if comp_n:
+            src = "compressed"
+        elif full_n:
+            src = "full"
+        elif cached:
+            src = "compressed" if name in COMPRESSED_STORE9 else "hit"
+        else:
+            src = "miss"
+        rec = {"conv_id": conv_id, "turn": turn, "tokens": len(lps), "nll_sum": -sum(lps),
+               "history_cached": cached, "history_tokens": start, "restored_from": src}
+        if ref is not None:
+            rr = ref.get((conv_id, turn))
+            if rr and rr["ids"] == ids:
+                kls = [Q.kl_topk(a, b) for a, b in zip(rr["top"], top)]
+                rec["kl_sum"] = sum(kls)
+                rec["kl_n"] = len(kls)
+        else:
+            keep[(conv_id, turn)] = {"ids": ids, "top": top}
+        recs.append(rec)
+        if (i + 1) % 200 == 0:
+            print(f"[{name}] quality {i + 1}/{len(items)}")
+    return recs, keep
+
+
+def adacache_counts(lines):
+    full, comp = restores(lines)
+    return {"restored_full": full, "restored_compressed": comp,
+            "compressions": sum(int(l.split("compressed ")[1].split()[0])
+                                for l in lines if "adacache: compressed" in l),
+            "at_cap_evictions": sum(1 for l in lines if "at cap" in l)}
+
+
+@app.function(gpu="A100-40GB", volumes={"/hf": hf, "/results": results_vol}, timeout=6 * 3600)
+def run_step9(names, run_id):
+    import signal
+    install_hooks()
+    items = quality_items()
+    print(f"step9: {len(items)} quality turns from {len({i[0] for i in items})} conversations; "
+          f"configs {names}")
+    outdir = Path("/results") / run_id
+    outdir.mkdir(parents=True, exist_ok=True)
+    summary, ref = {}, None
+    for name in names:
+        flags, extra_env = CONFIGS9[name]
+        env = {**os.environ, **extra_env}
+        logpath = outdir / f"{name}_server.log"
+        cmd = ["python", "-m", "sglang.launch_server", "--model-path", MODEL,
+               "--port", str(PORT), "--log-level", "info", *flags]
+        print(" ".join(cmd), extra_env)
+        out = {"config": name, "flags": flags, "env": extra_env}
+        with open(logpath, "w") as log:
+            proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env,
+                                    start_new_session=True)
+            try:
+                wait_ready(proc)
+                tail = LogTail(str(logpath))
+                tail.new()
+                # 1. load: the team replay, unchanged
+                rp = subprocess.run(
+                    ["python", "-u", "experiments/hicache_sharegpt_4rps.py", "run",
+                     "--endpoint", f"http://127.0.0.1:{PORT}", "--model", MODEL,
+                     "--out", str(outdir / f"{name}_replay.jsonl")],
+                    cwd="/harness", capture_output=True, text=True)
+                print(rp.stdout[-3000:] + rp.stderr[-2000:])
+                out["replay_stdout"] = rp.stdout
+                out["replay_adacache"] = adacache_counts(tail.new())
+                # 2. empty the cache, then the quality pass
+                urllib.request.urlopen(urllib.request.Request(
+                    f"http://127.0.0.1:{PORT}/flush_cache", method="POST"), timeout=120)
+                time.sleep(3)
+                tail.new()
+                recs, keep = quality_pass(name, tail, items, ref)
+                out["quality_adacache"] = adacache_counts(tail.new())
+                if ref is None:
+                    ref = keep
+                (outdir / f"{name}_quality.jsonl").write_text(
+                    "\n".join(json.dumps(r) for r in recs) + "\n")
+            finally:
+                stop_server(proc)
+        lines = open(logpath).read().splitlines()
+        out["errors"] = [l for l in lines if "Traceback" in l or "Error" in l][-20:]
+        out["store"] = next((l[l.index("adacache"):] for l in lines if "cached-state store" in l), None)
+        summary[name] = out
+        (outdir / "summary.json").write_text(json.dumps(summary, indent=2))
+        results_vol.commit()
+        hf.commit()
+    files = {}
+    for f in sorted(outdir.iterdir()):
+        if not f.name.endswith("_server.log"):
+            files[f.name] = f.read_text()
+    return summary, files
+
+
+def step9_report(summary, files, names):
+    def pct(xs, p):
+        xs = sorted(xs)
+        return xs[min(len(xs) - 1, int(p / 100 * len(xs)))] if xs else float("nan")
+
+    print("\n===== Step 9: replay (team harness, ShareGPT-256, 4 RPS, max 32 in flight) =====")
+    print(" config     reqs  err  TTFT p50/p90/p99 s (all)      TTFT p50/p90 s (returning)  "
+          "TPOT p50 ms  out tok/s  prefix hit")
+    for n in names:
+        recs = [json.loads(l) for l in files.get(f"{n}_replay.jsonl", "").splitlines() if l.strip()]
+        ok = [r for r in recs if "error" not in r and r.get("ttft") is not None]
+        if not ok:
+            print(f" {n:9} no records")
+            continue
+        tt = [r["ttft"] for r in ok]
+        ret = [r["ttft"] for r in ok if r["turn"] > 0]
+        tp = [r["tpot"] for r in ok if r.get("tpot")]
+        wall = max(r["sent_at"] + r["latency"] for r in ok) - min(r["sent_at"] for r in ok)
+        out_tok = sum(r.get("completion_tokens") or 0 for r in ok)
+        prompt = sum(r.get("prompt_tokens") or 0 for r in ok)
+        cached = sum(r.get("cached_tokens") or 0 for r in ok)
+        print(f" {n:9} {len(recs):5} {len(recs) - len(ok):4}  "
+              f"{pct(tt, 50):.3f}/{pct(tt, 90):.3f}/{pct(tt, 99):.3f}          "
+              f"{pct(ret, 50):.3f}/{pct(ret, 90):.3f}                "
+              f"{1000 * pct(tp, 50):7.2f}  {out_tok / wall:9.0f}  {cached / max(1, prompt):9.1%}")
+        if summary[n].get("replay_adacache", {}).get("restored_full", 0) + \
+                summary[n].get("replay_adacache", {}).get("restored_compressed", 0):
+            print(f"           store during replay: {summary[n]['replay_adacache']}")
+    print("\n===== Step 9: quality (reply logprobs, KL vs default; turns > 0 are returning) =====")
+    print(" config     turns  PPL all   KL all     returning: n   PPL      KL       "
+          "restored from (returning)")
+    import math
+    for n in names:
+        recs = [json.loads(l) for l in files.get(f"{n}_quality.jsonl", "").splitlines() if l.strip()]
+        if not recs:
+            continue
+        def ppl(rs):
+            t = sum(r["tokens"] for r in rs)
+            return math.exp(sum(r["nll_sum"] for r in rs) / max(1, t))
+        def kl(rs):
+            n_ = sum(r.get("kl_n", 0) for r in rs)
+            return sum(r.get("kl_sum", 0) for r in rs) / n_ if n_ else float("nan")
+        ret = [r for r in recs if r["turn"] > 0]
+        src = {}
+        for r in ret:
+            src[r["restored_from"]] = src.get(r["restored_from"], 0) + 1
+        print(f" {n:9} {len(recs):6}  {ppl(recs):7.4f}  {kl(recs):.6f}   {len(ret):5}  "
+              f"{ppl(ret):7.4f}  {kl(ret):.6f}  {src}")
+        by = {}
+        for r in ret:
+            by.setdefault(r["restored_from"], []).append(r)
+        if len(by) > 1 or n != names[0]:
+            print("            KL by source: " + ", ".join(
+                f"{k} {kl(v):.6f} (n={len(v)})" for k, v in sorted(by.items())))
+        if summary[n].get("quality_adacache"):
+            print(f"            store during quality pass: {summary[n]['quality_adacache']}")
+        if summary[n].get("errors"):
+            print(f"            server errors: {summary[n]['errors'][-3:]}")
+
+
 @app.local_entrypoint()
 def main(mode: str = "run", exp: str = "step2", configs: str = ""):
     if mode == "test":
         test.remote()
+        return
+    if exp == "step9":
+        names = (configs or "default,stock,int8all,fp8all,adaptive").split(",")
+        assert names[0] == "default", "the first config is the KL reference and must be default"
+        run_id = f"step9_{datetime.datetime.now():%Y%m%d_%H%M%S}"
+        print(f"{run_id}: configs {names}; data ShareGPT_subset_256.json (all 256 conversations)")
+        summary, files = run_step9.remote(names, run_id)
+        outdir = HERE / "results" / run_id
+        outdir.mkdir(parents=True, exist_ok=True)
+        for fname, text in files.items():
+            (outdir / fname).write_text(text)
+        step9_report(summary, files, names)
+        print(f"\nsaved {outdir}  (server logs stay on the Modal volume adacache-results/{run_id})")
         return
     names = (configs or DEFAULT_CONFIGS[exp]).split(",")
     results = {}

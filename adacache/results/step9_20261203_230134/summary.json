@@ -1,0 +1,169 @@
+{
+  "default": {
+    "config": "default",
+    "flags": [
+      "--revision",
+      "2fc06364715b967f1860aea9cf38778875588b17",
+      "--dtype",
+      "bfloat16",
+      "--enable-metrics",
+      "--enable-cache-report"
+    ],
+    "env": {},
+    "replay_stdout": "Loaded 256 conversations, 923 requests from ShareGPT_subset_256.json (multiturn=True, shuffle=False, max_concurrency=32, seed=42); ~3.8 min at 4 RPS\n  50/923 done, 7 in flight, 12s\n  100/923 done, 8 in flight, 26s\n  150/923 done, 0 in flight, 38s\n  200/923 done, 1 in flight, 51s\n  250/923 done, 4 in flight, 65s\n  300/923 done, 1 in flight, 79s\n  350/923 done, 2 in flight, 95s\n  400/923 done, 7 in flight, 108s\n  450/923 done, 2 in flight, 120s\n  500/923 done, 11 in flight, 130s\n  550/923 done, 3 in flight, 142s\n  600/923 done, 3 in flight, 155s\n  650/923 done, 4 in flight, 166s\n  700/923 done, 6 in flight, 179s\n  750/923 done, 4 in flight, 193s\n  800/923 done, 3 in flight, 208s\n  850/923 done, 4 in flight, 222s\n  900/923 done, 0 in flight, 234s\n  923/923 done, 0 in flight, 241s\n\nTarget 4.0 RPS, achieved 3.82 RPS over 241s; 923 ok, 0 errors\nTTFT    s: mean 0.053  p50 0.045  p90 0.070  p99 0.248\nTPOT    s: mean 0.0038  p50 0.0031  p90 0.0038  p99 0.0051\nLatency s: mean 1.024  p50 0.943  p90 2.011  p99 2.992\nTokens: 672441 prompt, 280142 output (1160 tok/s)\nPrefix cache hit rate: 37.6% of prompt tokens (needs --enable-cache-report on the server)\nKV cache usage: max 0.01, mean 0.00; GDN state usage: max 0.06\nMax tokens in KV cache: 1369990; queue max 0; preemptions 0\nServer metrics per second: /results/step9_20261203_230134/default_replay.metrics.csv\nPer-request records: /results/step9_20261203_230134/default_replay.jsonl\n",
+    "replay_adacache": {
+      "restored_full": 0,
+      "restored_compressed": 0,
+      "compressions": 0,
+      "at_cap_evictions": 0
+    },
+    "quality_adacache": {
+      "restored_full": 0,
+      "restored_compressed": 0,
+      "compressions": 0,
+      "at_cap_evictions": 0
+    },
+    "errors": [],
+    "store": null
+  },
+  "stock": {
+    "config": "stock",
+    "flags": [
+      "--revision",
+      "2fc06364715b967f1860aea9cf38778875588b17",
+      "--dtype",
+      "bfloat16",
+      "--enable-metrics",
+      "--enable-cache-report",
+      "--mem-fraction-static",
+      "0.75",
+      "--max-mamba-cache-size",
+      "144"
+    ],
+    "env": {},
+    "replay_stdout": "Loaded 256 conversations, 923 requests from ShareGPT_subset_256.json (multiturn=True, shuffle=False, max_concurrency=32, seed=42); ~3.8 min at 4 RPS\n  50/923 done, 7 in flight, 12s\n  100/923 done, 8 in flight, 26s\n  150/923 done, 1 in flight, 38s\n  200/923 done, 1 in flight, 51s\n  250/923 done, 4 in flight, 65s\n  300/923 done, 2 in flight, 80s\n  350/923 done, 1 in flight, 95s\n  400/923 done, 6 in flight, 108s\n  450/923 done, 3 in flight, 120s\n  500/923 done, 7 in flight, 130s\n  550/923 done, 3 in flight, 142s\n  600/923 done, 3 in flight, 155s\n  650/923 done, 3 in flight, 166s\n  700/923 done, 6 in flight, 179s\n  750/923 done, 4 in flight, 193s\n  800/923 done, 3 in flight, 208s\n  850/923 done, 3 in flight, 222s\n  900/923 done, 0 in flight, 234s\n  923/923 done, 0 in flight, 241s\n\nTarget 4.0 RPS, achieved 3.82 RPS over 241s; 923 ok, 0 errors\nTTFT    s: mean 0.049  p50 0.044  p90 0.068  p99 0.093\nTPOT    s: mean 0.0034  p50 0.0031  p90 0.0037  p99 0.0052\nLatency s: mean 1.007  p50 0.930  p90 1.943  p99 2.973\nTokens: 672441 prompt, 280142 output (1160 tok/s)\nPrefix cache hit rate: 23.2% of prompt tokens (needs --enable-cache-report on the server)\nKV cache usage: max 0.01, mean 0.00; GDN state usage: max 0.25\nMax tokens in KV cache: 2163315; queue max 0; preemptions 0\nServer metrics per second: /results/step9_20261203_230134/stock_replay.metrics.csv\nPer-request records: /results/step9_20261203_230134/stock_replay.jsonl\n",
+    "replay_adacache": {
+      "restored_full": 0,
+      "restored_compressed": 0,
+      "compressions": 0,
+      "at_cap_evictions": 0
+    },
+    "quality_adacache": {
+      "restored_full": 0,
+      "restored_compressed": 0,
+      "compressions": 0,
+      "at_cap_evictions": 0
+    },
+    "errors": [],
+    "store": null
+  },
+  "int8all": {
+    "config": "int8all",
+    "flags": [
+      "--revision",
+      "2fc06364715b967f1860aea9cf38778875588b17",
+      "--dtype",
+      "bfloat16",
+      "--enable-metrics",
+      "--enable-cache-report",
+      "--mem-fraction-static",
+      "0.75",
+      "--max-mamba-cache-size",
+      "80",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "256"
+    ],
+    "env": {
+      "ADACACHE_CKPT_FORMAT": "int8"
+    },
+    "replay_stdout": "Loaded 256 conversations, 923 requests from ShareGPT_subset_256.json (multiturn=True, shuffle=False, max_concurrency=32, seed=42); ~3.8 min at 4 RPS\n  50/923 done, 7 in flight, 12s\n  100/923 done, 8 in flight, 26s\n  150/923 done, 0 in flight, 38s\n  200/923 done, 1 in flight, 51s\n  250/923 done, 4 in flight, 65s\n  300/923 done, 1 in flight, 79s\n  350/923 done, 2 in flight, 95s\n  400/923 done, 4 in flight, 108s\n  450/923 done, 5 in flight, 120s\n  500/923 done, 8 in flight, 130s\n  550/923 done, 1 in flight, 141s\n  600/923 done, 3 in flight, 155s\n  650/923 done, 4 in flight, 166s\n  700/923 done, 6 in flight, 179s\n  750/923 done, 3 in flight, 193s\n  800/923 done, 3 in flight, 208s\n  850/923 done, 3 in flight, 222s\n  900/923 done, 0 in flight, 234s\n  923/923 done, 0 in flight, 241s\n\nTarget 4.0 RPS, achieved 3.82 RPS over 241s; 923 ok, 0 errors\nTTFT    s: mean 0.047  p50 0.044  p90 0.066  p99 0.086\nTPOT    s: mean 0.0032  p50 0.0031  p90 0.0036  p99 0.0046\nLatency s: mean 0.992  p50 0.911  p90 1.936  p99 2.906\nTokens: 672441 prompt, 280142 output (1160 tok/s)\nPrefix cache hit rate: 36.6% of prompt tokens (needs --enable-cache-report on the server)\nKV cache usage: max 0.01, mean 0.00; GDN state usage: max 0.41\nMax tokens in KV cache: 2265075; queue max 0; preemptions 0\nServer metrics per second: /results/step9_20261203_230134/int8all_replay.metrics.csv\nPer-request records: /results/step9_20261203_230134/int8all_replay.jsonl\n",
+    "replay_adacache": {
+      "restored_full": 0,
+      "restored_compressed": 0,
+      "compressions": 0,
+      "at_cap_evictions": 0
+    },
+    "quality_adacache": {
+      "restored_full": 0,
+      "restored_compressed": 0,
+      "compressions": 0,
+      "at_cap_evictions": 0
+    },
+    "errors": [],
+    "store": "adacache: cached-state store = int8 (Int8CheckpointStore)"
+  },
+  "fp8all": {
+    "config": "fp8all",
+    "flags": [
+      "--revision",
+      "2fc06364715b967f1860aea9cf38778875588b17",
+      "--dtype",
+      "bfloat16",
+      "--enable-metrics",
+      "--enable-cache-report",
+      "--mem-fraction-static",
+      "0.75",
+      "--max-mamba-cache-size",
+      "80",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "256"
+    ],
+    "env": {
+      "ADACACHE_CKPT_FORMAT": "fp8"
+    },
+    "replay_stdout": "Loaded 256 conversations, 923 requests from ShareGPT_subset_256.json (multiturn=True, shuffle=False, max_concurrency=32, seed=42); ~3.8 min at 4 RPS\n  50/923 done, 7 in flight, 12s\n  100/923 done, 8 in flight, 26s\n  150/923 done, 0 in flight, 38s\n  200/923 done, 1 in flight, 51s\n  250/923 done, 4 in flight, 65s\n  300/923 done, 1 in flight, 79s\n  350/923 done, 2 in flight, 95s\n  400/923 done, 4 in flight, 107s\n  450/923 done, 5 in flight, 120s\n  500/923 done, 7 in flight, 130s\n  550/923 done, 1 in flight, 141s\n  600/923 done, 3 in flight, 155s\n  650/923 done, 4 in flight, 166s\n  700/923 done, 6 in flight, 179s\n  750/923 done, 4 in flight, 193s\n  800/923 done, 3 in flight, 208s\n  850/923 done, 3 in flight, 222s\n  900/923 done, 0 in flight, 234s\n  923/923 done, 0 in flight, 241s\n\nTarget 4.0 RPS, achieved 3.82 RPS over 241s; 923 ok, 0 errors\nTTFT    s: mean 0.044  p50 0.041  p90 0.062  p99 0.079\nTPOT    s: mean 0.0031  p50 0.0030  p90 0.0035  p99 0.0046\nLatency s: mean 0.965  p50 0.881  p90 1.874  p99 2.841\nTokens: 672441 prompt, 280142 output (1160 tok/s)\nPrefix cache hit rate: 36.6% of prompt tokens (needs --enable-cache-report on the server)\nKV cache usage: max 0.01, mean 0.00; GDN state usage: max 0.41\nMax tokens in KV cache: 2265075; queue max 0; preemptions 0\nServer metrics per second: /results/step9_20261203_230134/fp8all_replay.metrics.csv\nPer-request records: /results/step9_20261203_230134/fp8all_replay.jsonl\n",
+    "replay_adacache": {
+      "restored_full": 0,
+      "restored_compressed": 0,
+      "compressions": 0,
+      "at_cap_evictions": 0
+    },
+    "quality_adacache": {
+      "restored_full": 0,
+      "restored_compressed": 0,
+      "compressions": 0,
+      "at_cap_evictions": 0
+    },
+    "errors": [],
+    "store": "adacache: cached-state store = fp8 (Fp8CheckpointStore)"
+  },
+  "adaptive": {
+    "config": "adaptive",
+    "flags": [
+      "--revision",
+      "2fc06364715b967f1860aea9cf38778875588b17",
+      "--dtype",
+      "bfloat16",
+      "--enable-metrics",
+      "--enable-cache-report",
+      "--mem-fraction-static",
+      "0.75",
+      "--max-mamba-cache-size",
+      "80",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "256"
+    ],
+    "env": {
+      "ADACACHE_ADAPTIVE": "1",
+      "ADACACHE_CKPT_FORMAT": "fp8"
+    },
+    "replay_stdout": "Loaded 256 conversations, 923 requests from ShareGPT_subset_256.json (multiturn=True, shuffle=False, max_concurrency=32, seed=42); ~3.8 min at 4 RPS\n  50/923 done, 7 in flight, 12s\n  100/923 done, 8 in flight, 26s\n  150/923 done, 0 in flight, 38s\n  200/923 done, 1 in flight, 51s\n  250/923 done, 4 in flight, 65s\n  300/923 done, 1 in flight, 79s\n  350/923 done, 2 in flight, 95s\n  400/923 done, 4 in flight, 108s\n  450/923 done, 2 in flight, 120s\n  500/923 done, 7 in flight, 130s\n  550/923 done, 1 in flight, 141s\n  600/923 done, 3 in flight, 155s\n  650/923 done, 4 in flight, 166s\n  700/923 done, 2 in flight, 179s\n  750/923 done, 3 in flight, 193s\n  800/923 done, 3 in flight, 208s\n  850/923 done, 3 in flight, 222s\n  900/923 done, 0 in flight, 234s\n  923/923 done, 0 in flight, 241s\n\nTarget 4.0 RPS, achieved 3.82 RPS over 241s; 923 ok, 0 errors\nTTFT    s: mean 0.044  p50 0.041  p90 0.061  p99 0.074\nTPOT    s: mean 0.0031  p50 0.0030  p90 0.0035  p99 0.0046\nLatency s: mean 0.967  p50 0.887  p90 1.885  p99 2.875\nTokens: 672441 prompt, 280142 output (1160 tok/s)\nPrefix cache hit rate: 25.1% of prompt tokens (needs --enable-cache-report on the server)\nKV cache usage: max 0.01, mean 0.00; GDN state usage: max 0.41\nMax tokens in KV cache: 2265075; queue max 0; preemptions 0\nServer metrics per second: /results/step9_20261203_230134/adaptive_replay.metrics.csv\nPer-request records: /results/step9_20261203_230134/adaptive_replay.jsonl\n",
+    "replay_adacache": {
+      "restored_full": 50,
+      "restored_compressed": 136,
+      "compressions": 944,
+      "at_cap_evictions": 745
+    },
+    "quality_adacache": {
+      "restored_full": 1,
+      "restored_compressed": 0,
+      "compressions": 1,
+      "at_cap_evictions": 1
+    },
+    "errors": [],
+    "store": "adacache: cached-state store = adaptive, compressed format fp8 (TieredCheckpointStore)"
+  }
+}
