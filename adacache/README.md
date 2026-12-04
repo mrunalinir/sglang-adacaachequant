@@ -16,6 +16,7 @@ Load-adaptive precision for the conversation states SGLang keeps in its cache
 | `tests/test_store_edges.py` | CPU tests of settings, fp8 math, hooks and store edge cases; known bugs are marked `@known_bug` |
 | `tests/test_real_tree.py` | CPU tests of the stores under SGLang's own radix tree |
 | `modal_run.py` | Modal runner: `--mode test` (CPU), `--exp step2`, `step3`, `step3b`, `step4` (all configs on one GPU, graded answer log-prob), `step5` (repeated park cycles, RQ2), `step8` (step5 + GPU timings, evictions by tier, bookkeeping checks, RQ2 by compression count) |
+| `modal_deploy.py` | Deploys this branch's SGLang on Modal (Qwen3.5-0.8B, `--enable-adaptive-kv-precision`); `python adacache/modal_deploy.py` smoke-tests it |
 | `step0_modal.py` | Step 0 / 0b runner (stock SGLang, kept for reproducibility) |
 | `results/` | JSON output of every run |
 
