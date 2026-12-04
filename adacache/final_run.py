@@ -609,7 +609,11 @@ def main(mode: str = "run", shard: int = 0, phases: str = "ABCD"):
         need += ["ShareGPT_long_256.json"] if "D" in phases else []
         for f in need:
             assert (DATA / f).exists(), f"missing adacache/data/{f}: run --mode prep first"
-        print(json.dumps(run_shard.remote(shard, phases), indent=1))
+        # spawn, not remote: the local command returns at once and nothing that
+        # happens to this terminal (Ctrl+C, closing it, sleep) can cancel the run.
+        call = run_shard.spawn(shard, phases)
+        print(f"shard {shard} launched as call {call.object_id}; it runs on Modal until done. "
+              f"Safe to close this terminal. Follow with: modal app logs <app id>")
     else:
         raise SystemExit(f"unknown mode {mode}")
 
