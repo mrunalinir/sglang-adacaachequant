@@ -15,7 +15,8 @@ def checkpoint_store_class(default_cls):
     if cfg.adaptive:
         from .tiered_store import make_tiered_store_class
         cls = make_tiered_store_class(default_cls, cfg)
-        desc = f"adaptive, compressed format {cfg.ckpt_format}"
+        desc = (f"adaptive, compressed format {cfg.ckpt_format}" if cfg.levels
+                else "adaptive, never compresses (full-precision baseline)")
     elif cfg.ckpt_format == "fp8":
         from .fp8_store import make_fp8_store_class
         cls, desc = make_fp8_store_class(default_cls), "fp8"

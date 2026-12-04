@@ -13,7 +13,8 @@ free pages, so there is no fragmentation. The budget is
 
 Policy (all decided on the scheduler's own thread, at cache-store time):
   * a newly cached state is stored at full precision
-  * store usage >= HIGH_WATERMARK raises the level, < LOW_WATERMARK lowers it
+  * store usage >= HIGH_WATERMARK raises the level; the level comes down only
+    when all cached states would fit at full precision below LOW_WATERMARK
   * at level k, the oldest states (least recently stored or restored) are
     compressed until LEVELS[k-1] of all cached states are compressed
     (0.25, 0.5, 0.75 by default: "oldest 25% / 50% / 75%")
@@ -66,7 +67,7 @@ def make_tiered_store_class(base, cfg):
             logger.warning(
                 f"adacache: adaptive store, {self.num_pages} pages of {self.numel / 2**20:.1f} MiB, "
                 f"full-precision state = {self.pages_hi} pages ({scale_dtype}), "
-                f"compressed = 1 page ({cfg.ckpt_format}); levels {self.levels}, "
+                f"compressed = 1 page ({cfg.ckpt_format if cfg.levels else 'never used'}); levels {self.levels}, "
                 f"watermarks {self.low}/{self.high}")
 
         # ---- bookkeeping ----
@@ -90,12 +91,17 @@ def make_tiered_store_class(base, cfg):
         def usage(self):
             return 1.0 - len(self.free_pages) / self.num_pages
 
+        def demand(self):
+            """Share of the budget the cached states would need at full precision."""
+            hi, lo = self.counts()
+            return (hi + lo) * self.pages_hi / self.num_pages
+
         def target(self):
             return self.levels[self.level - 1] if self.level else 0.0
 
         def summary(self):
             hi, lo = self.counts()
-            return (f"level {self.level} ({self.target():.0%}) | states full {hi} {cfg.ckpt_format} {lo} | "
+            return (f"level {self.level} ({self.target():.0%}) | states full {hi} compressed {lo} | "
                     f"pages {self.num_pages - len(self.free_pages)}/{self.num_pages}")
 
         # ---- policy ----
@@ -145,10 +151,14 @@ def make_tiered_store_class(base, cfg):
             """Called before SGLang hands out n new slots: make room for n
             full-precision states, or refuse (SGLang then evicts LRU)."""
             u = self.usage()
+            d = self.demand()
             if u >= self.high and self.level < len(self.levels):
                 self._set_level(self.level + 1, f"usage {u:.2f} >= {self.high}")
-            elif u < self.low and self.level > 0:
-                self._set_level(self.level - 1, f"usage {u:.2f} < {self.low}")
+            elif d < self.low and self.level > 0:
+                # Lower only when the cached states would fit at full precision
+                # below the low watermark. Plain usage would drop right after
+                # compressing and make the level flip up and down.
+                self._set_level(self.level - 1, f"full-precision demand {d:.2f} < {self.low}")
             self._demote_to_target()
             need = n * self.pages_hi
             while len(self.free_pages) < need and self.level < len(self.levels):

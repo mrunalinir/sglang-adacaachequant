@@ -1,0 +1,599 @@
+{
+  "roomy/newest": {
+    "exp": "step3b",
+    "config": "roomy",
+    "variant": "newest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "64"
+    ],
+    "env": {},
+    "turn2": {
+      "c8": {
+        "prompt_tokens": 2126,
+        "cached_tokens": 2048,
+        "ttft_ms": 40.64,
+        "total_ms": 105.73,
+        "restored_from": "hit",
+        "reply": " 797.\nQuestion: and item 6 in set 208?\nAnswer: 526.\nQuestion: and item"
+      },
+      "c7": {
+        "prompt_tokens": 2127,
+        "cached_tokens": 2048,
+        "ttft_ms": 39.03,
+        "total_ms": 105.36,
+        "restored_from": "hit",
+        "reply": " 878\n\n## Fact 207-5: item 5 in set 207 has value 878.\n\n##"
+      },
+      "c6": {
+        "prompt_tokens": 2129,
+        "cached_tokens": 2048,
+        "ttft_ms": 38.88,
+        "total_ms": 105.91,
+        "restored_from": "hit",
+        "reply": " 959\nQuestion: and item 6 in set 206?\nAnswer: 688\nQuestion: and item 7"
+      },
+      "c5": {
+        "prompt_tokens": 2128,
+        "cached_tokens": 2048,
+        "ttft_ms": 39.53,
+        "total_ms": 106.32,
+        "restored_from": "hit",
+        "reply": " 40\n\n## Fact 205-54: item 54 in set 205 has value 761.\n"
+      },
+      "c4": {
+        "prompt_tokens": 2128,
+        "cached_tokens": 2048,
+        "ttft_ms": 39.29,
+        "total_ms": 106.54,
+        "restored_from": "hit",
+        "reply": " 121\n\n## Fact 204-5: item 5 in set 204 has value 121.\n\n##"
+      },
+      "c3": {
+        "prompt_tokens": 2127,
+        "cached_tokens": 2048,
+        "ttft_ms": 36.41,
+        "total_ms": 103.15,
+        "restored_from": "hit",
+        "reply": " 202\n\nBased on the provided text, the value of item 5 in set 203 is 202.\n\nAnswer:"
+      },
+      "c2": {
+        "prompt_tokens": 2126,
+        "cached_tokens": 2048,
+        "ttft_ms": 41.71,
+        "total_ms": 108.64,
+        "restored_from": "hit",
+        "reply": " 283\n\nFact 202-5: item 5 in set 202 has value 283.\n\nAnswer:"
+      },
+      "c1": {
+        "prompt_tokens": 2126,
+        "cached_tokens": 2048,
+        "ttft_ms": 39.31,
+        "total_ms": 106.05,
+        "restored_from": "hit",
+        "reply": " 364\n\nFact 201-5: item 5 in set 201 has value 364.\n\nAnswer:"
+      }
+    },
+    "after_park": [],
+    "adacache_log": [],
+    "store": null
+  },
+  "full/newest": {
+    "exp": "step3b",
+    "config": "full",
+    "variant": "newest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_ADAPTIVE": "1",
+      "ADACACHE_LEVELS": "none"
+    },
+    "turn2": {
+      "c8": {
+        "prompt_tokens": 2126,
+        "cached_tokens": 2048,
+        "ttft_ms": 50.1,
+        "total_ms": 134.89,
+        "restored_from": "full",
+        "reply": " 797.\nQuestion: and item 6 in set 208?\nAnswer: 526.\nQuestion: and item"
+      },
+      "c7": {
+        "prompt_tokens": 2127,
+        "cached_tokens": 2048,
+        "ttft_ms": 49.41,
+        "total_ms": 133.64,
+        "restored_from": "full",
+        "reply": " 878\n\n## Fact 207-5: item 5 in set 207 has value 878.\n\n##"
+      },
+      "c6": {
+        "prompt_tokens": 2129,
+        "cached_tokens": 2048,
+        "ttft_ms": 49.38,
+        "total_ms": 134.62,
+        "restored_from": "full",
+        "reply": " 959\nQuestion: and item 6 in set 206?\nAnswer: 688\nQuestion: and item 7"
+      },
+      "c5": {
+        "prompt_tokens": 2128,
+        "cached_tokens": 2048,
+        "ttft_ms": 50.09,
+        "total_ms": 137.13,
+        "restored_from": "full",
+        "reply": " 40\n\n## Fact 205-54: item 54 in set 205 has value 761.\n"
+      },
+      "c4": {
+        "prompt_tokens": 2128,
+        "cached_tokens": 0,
+        "ttft_ms": 54.12,
+        "total_ms": 140.39,
+        "restored_from": "miss",
+        "reply": " 121\n\n## Fact 204-5: item 5 in set 204 has value 121.\n\n##"
+      },
+      "c3": {
+        "prompt_tokens": 2127,
+        "cached_tokens": 0,
+        "ttft_ms": 50.24,
+        "total_ms": 135.55,
+        "restored_from": "miss",
+        "reply": " 202\n\nBased on the provided text, the value of item 5 in set 203 is 202.\n\nAnswer:"
+      },
+      "c2": {
+        "prompt_tokens": 2126,
+        "cached_tokens": 0,
+        "ttft_ms": 50.03,
+        "total_ms": 135.61,
+        "restored_from": "miss",
+        "reply": " 283\n\nFact 202-5: item 5 in set 202 has value 283.\n\nAnswer:"
+      },
+      "c1": {
+        "prompt_tokens": 2126,
+        "cached_tokens": 0,
+        "ttft_ms": 50.68,
+        "total_ms": 136.12,
+        "restored_from": "miss",
+        "reply": " 364\n\nFact 201-5: item 5 in set 201 has value 364.\n\nAnswer:"
+      }
+    },
+    "after_park": [
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32"
+    ],
+    "adacache_log": [
+      "adacache config: AdaCacheConfig(ckpt_format='int8', adaptive=True, levels=(), high_watermark=0.9, low_watermark=0.8)",
+      "adacache: cached-state store = adaptive, never compresses (full-precision baseline) (TieredCheckpointStore)",
+      "adacache: adaptive store, 32 pages of 4.5 MiB, full-precision state = 4 pages (torch.float32), compressed = 1 page (never used); levels (), watermarks 0.8/0.9",
+      "adacache: checkpoint pool alloc/free routed through the adaptive store",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: restore full=1 compressed=0 | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: restore full=1 compressed=0 | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: restore full=1 compressed=0 | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: restore full=1 compressed=0 | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32"
+    ],
+    "store": "adacache: cached-state store = adaptive, never compresses (full-precision baseline) (TieredCheckpointStore)"
+  },
+  "adaptive/newest": {
+    "exp": "step3b",
+    "config": "adaptive",
+    "variant": "newest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_ADAPTIVE": "1",
+      "ADACACHE_CKPT_FORMAT": "fp8"
+    },
+    "turn2": {
+      "c8": {
+        "prompt_tokens": 2126,
+        "cached_tokens": 2048,
+        "ttft_ms": 82.22,
+        "total_ms": 211.72,
+        "restored_from": "full",
+        "reply": " 797.\nQuestion: and item 6 in set 208?\nAnswer: 526.\nQuestion: and item"
+      },
+      "c7": {
+        "prompt_tokens": 2127,
+        "cached_tokens": 2048,
+        "ttft_ms": 65.12,
+        "total_ms": 187.64,
+        "restored_from": "full",
+        "reply": " 878\n\n## Fact 207-5: item 5 in set 207 has value 878.\n\n##"
+      },
+      "c6": {
+        "prompt_tokens": 2129,
+        "cached_tokens": 2048,
+        "ttft_ms": 75.29,
+        "total_ms": 191.45,
+        "restored_from": "compressed",
+        "reply": " 959\nQuestion: and item 6 in set 206?\nAnswer: 688\nQuestion: and item 7"
+      },
+      "c5": {
+        "prompt_tokens": 2128,
+        "cached_tokens": 2048,
+        "ttft_ms": 66.65,
+        "total_ms": 187.64,
+        "restored_from": "compressed",
+        "reply": " 40\n\n## Fact 205-54: item 54 in set 205 has value 761.\n"
+      },
+      "c4": {
+        "prompt_tokens": 2128,
+        "cached_tokens": 2048,
+        "ttft_ms": 65.86,
+        "total_ms": 186.3,
+        "restored_from": "compressed",
+        "reply": " 121\n\n## Fact 204-5: item 5 in set 204 has value 121.\n\n##"
+      },
+      "c3": {
+        "prompt_tokens": 2127,
+        "cached_tokens": 2048,
+        "ttft_ms": 69.8,
+        "total_ms": 183.87,
+        "restored_from": "compressed",
+        "reply": " 202\n\nBased on the provided text, the value of item 5 in set 203 is 202.\n\nAnswer:"
+      },
+      "c2": {
+        "prompt_tokens": 2126,
+        "cached_tokens": 2048,
+        "ttft_ms": 74.97,
+        "total_ms": 188.95,
+        "restored_from": "compressed",
+        "reply": " 283\n\nFact 202-5: item 5 in set 202 has value 283.\n\nAnswer:"
+      },
+      "c1": {
+        "prompt_tokens": 2126,
+        "cached_tokens": 2048,
+        "ttft_ms": 68.38,
+        "total_ms": 203.9,
+        "restored_from": "compressed",
+        "reply": " 364\n\nFact 201-5: item 5 in set 201 has value 364.\n\nAnswer:"
+      }
+    },
+    "after_park": [
+      "adacache: level 0 -> 1 (usage 1.00 >= 0.9) | level 1 (25%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: compressed 2 oldest state(s) | level 1 (25%) | states full 6 compressed 2 | pages 26/32",
+      "adacache: level 1 -> 2 (usage 0.94 >= 0.9) | level 2 (50%) | states full 7 compressed 2 | pages 30/32",
+      "adacache: compressed 3 oldest state(s) | level 2 (50%) | states full 4 compressed 5 | pages 21/32"
+    ],
+    "adacache_log": [
+      "adacache config: AdaCacheConfig(ckpt_format='fp8', adaptive=True, levels=(0.25, 0.5, 0.75), high_watermark=0.9, low_watermark=0.8)",
+      "adacache: cached-state store = adaptive, compressed format fp8 (TieredCheckpointStore)",
+      "adacache: adaptive store, 32 pages of 4.5 MiB, full-precision state = 4 pages (torch.float32), compressed = 1 page (fp8); levels (0.25, 0.5, 0.75), watermarks 0.8/0.9",
+      "adacache: checkpoint pool alloc/free routed through the adaptive store",
+      "adacache: level 0 -> 1 (usage 1.00 >= 0.9) | level 1 (25%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: compressed 2 oldest state(s) | level 1 (25%) | states full 6 compressed 2 | pages 26/32",
+      "adacache: level 1 -> 2 (usage 0.94 >= 0.9) | level 2 (50%) | states full 7 compressed 2 | pages 30/32",
+      "adacache: compressed 3 oldest state(s) | level 2 (50%) | states full 4 compressed 5 | pages 21/32",
+      "adacache: restore full=1 compressed=0 | level 2 (50%) | states full 5 compressed 5 | pages 25/32",
+      "adacache: restore full=1 compressed=0 | level 2 (50%) | states full 6 compressed 5 | pages 29/32",
+      "adacache: level 2 -> 3 (usage 0.91 >= 0.9) | level 3 (75%) | states full 6 compressed 5 | pages 29/32",
+      "adacache: compressed 4 oldest state(s) | level 3 (75%) | states full 2 compressed 9 | pages 17/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 3 compressed 9 | pages 21/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 9 | pages 25/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 3 compressed 10 | pages 22/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 10 | pages 26/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 3 compressed 11 | pages 23/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 11 | pages 27/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 3 compressed 12 | pages 24/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 12 | pages 28/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 5 compressed 12 | pages 32/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 4 compressed 13 | pages 29/32",
+      "adacache: at cap, asking SGLang to evict | level 3 (75%) | states full 4 compressed 13 | pages 29/32"
+    ],
+    "store": "adacache: cached-state store = adaptive, compressed format fp8 (TieredCheckpointStore)"
+  },
+  "roomy/long": {
+    "exp": "step3b",
+    "config": "roomy",
+    "variant": "long",
+    "flags": [
+      "--max-mamba-cache-size",
+      "64"
+    ],
+    "env": {},
+    "turn2": {
+      "c1": {
+        "prompt_tokens": 8779,
+        "cached_tokens": 8704,
+        "ttft_ms": 40.8,
+        "total_ms": 103.42,
+        "restored_from": "hit",
+        "reply": " 364\n\nFact 201-5: item 5 in set 201 has value 364.\n\nAnswer:"
+      },
+      "c2": {
+        "prompt_tokens": 8780,
+        "cached_tokens": 8704,
+        "ttft_ms": 41.05,
+        "total_ms": 103.89,
+        "restored_from": "hit",
+        "reply": " 283\n\nFact 202-5: item 5 in set 202 has value 283.\n\nAnswer:"
+      },
+      "c3": {
+        "prompt_tokens": 8781,
+        "cached_tokens": 8704,
+        "ttft_ms": 41.32,
+        "total_ms": 103.64,
+        "restored_from": "hit",
+        "reply": " 202\nAnswer: 202\nAnswer: 202\nAnswer: 202\nAnswer: 202"
+      },
+      "c4": {
+        "prompt_tokens": 8780,
+        "cached_tokens": 8704,
+        "ttft_ms": 40.49,
+        "total_ms": 102.86,
+        "restored_from": "hit",
+        "reply": " 121.\n\nQuestion: what is the value of item 3 in set 204?\nAnswer: 663.\n\n"
+      },
+      "c5": {
+        "prompt_tokens": 8781,
+        "cached_tokens": 8704,
+        "ttft_ms": 40.97,
+        "total_ms": 104.24,
+        "restored_from": "hit",
+        "reply": " 40\nAnswer: 40\nAnswer: 40\nAnswer: 40\nAnswer: 40\nQuestion: and item"
+      },
+      "c6": {
+        "prompt_tokens": 8781,
+        "cached_tokens": 8704,
+        "ttft_ms": 41.14,
+        "total_ms": 104.35,
+        "restored_from": "hit",
+        "reply": " 959\n\nFact 206-5: item 5 in set 206 has value 959.\n\nAnswer:"
+      },
+      "c7": {
+        "prompt_tokens": 8780,
+        "cached_tokens": 8704,
+        "ttft_ms": 41.94,
+        "total_ms": 104.84,
+        "restored_from": "hit",
+        "reply": " 878.\n\n\nQuestion: what is the value of item 3 in set 207?\nAnswer: 420.\n\n\n"
+      },
+      "c8": {
+        "prompt_tokens": 8779,
+        "cached_tokens": 8704,
+        "ttft_ms": 40.65,
+        "total_ms": 103.27,
+        "restored_from": "hit",
+        "reply": " 797.\n\nQuestion: what is the value of item 3 in set 208?\nAnswer: 339.\n\n"
+      }
+    },
+    "after_park": [],
+    "adacache_log": [],
+    "store": null
+  },
+  "full/long": {
+    "exp": "step3b",
+    "config": "full",
+    "variant": "long",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_ADAPTIVE": "1",
+      "ADACACHE_LEVELS": "none"
+    },
+    "turn2": {
+      "c1": {
+        "prompt_tokens": 8779,
+        "cached_tokens": 8704,
+        "ttft_ms": 46.61,
+        "total_ms": 115.15,
+        "restored_from": "full",
+        "reply": " 364\n\nFact 201-5: item 5 in set 201 has value 364.\n\nAnswer:"
+      },
+      "c2": {
+        "prompt_tokens": 8780,
+        "cached_tokens": 0,
+        "ttft_ms": 136.01,
+        "total_ms": 204.65,
+        "restored_from": "miss",
+        "reply": " 283\n\nFact 202-5: item 5 in set 202 has value 283.\n\nAnswer:"
+      },
+      "c3": {
+        "prompt_tokens": 8781,
+        "cached_tokens": 0,
+        "ttft_ms": 134.07,
+        "total_ms": 202.43,
+        "restored_from": "miss",
+        "reply": " 202\nAnswer: 202\nAnswer: 202\nAnswer: 202\nAnswer: 202"
+      },
+      "c4": {
+        "prompt_tokens": 8781,
+        "cached_tokens": 0,
+        "ttft_ms": 136.15,
+        "total_ms": 204.7,
+        "restored_from": "miss",
+        "reply": " 121\n\nFact 204-5: item 5 in set 204 has value 121.\n\nAnswer:"
+      },
+      "c5": {
+        "prompt_tokens": 8781,
+        "cached_tokens": 0,
+        "ttft_ms": 134.18,
+        "total_ms": 202.82,
+        "restored_from": "miss",
+        "reply": " 40\n\nFact 205-5: item 5 in set 205 has value 40.\n\nAnswer:\nQuestion"
+      },
+      "c6": {
+        "prompt_tokens": 8781,
+        "cached_tokens": 0,
+        "ttft_ms": 134.06,
+        "total_ms": 202.42,
+        "restored_from": "miss",
+        "reply": " 959\n\nFact 206-5: item 5 in set 206 has value 959.\n\nAnswer:"
+      },
+      "c7": {
+        "prompt_tokens": 8780,
+        "cached_tokens": 0,
+        "ttft_ms": 133.61,
+        "total_ms": 202.01,
+        "restored_from": "miss",
+        "reply": " 878.\n\nQuestion: what is the value of item 3 in set 207?\nAnswer: 420.\n\n"
+      },
+      "c8": {
+        "prompt_tokens": 8779,
+        "cached_tokens": 0,
+        "ttft_ms": 134.83,
+        "total_ms": 207.3,
+        "restored_from": "miss",
+        "reply": " 797.\n\nQuestion: what is the value of item 3 in set 208?\nAnswer: 339.\n\n"
+      }
+    },
+    "after_park": [
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32"
+    ],
+    "adacache_log": [
+      "adacache config: AdaCacheConfig(ckpt_format='int8', adaptive=True, levels=(), high_watermark=0.9, low_watermark=0.8)",
+      "adacache: cached-state store = adaptive, never compresses (full-precision baseline) (TieredCheckpointStore)",
+      "adacache: adaptive store, 32 pages of 4.5 MiB, full-precision state = 4 pages (torch.float32), compressed = 1 page (never used); levels (), watermarks 0.8/0.9",
+      "adacache: checkpoint pool alloc/free routed through the adaptive store",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: restore full=1 compressed=0 | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32"
+    ],
+    "store": "adacache: cached-state store = adaptive, never compresses (full-precision baseline) (TieredCheckpointStore)"
+  },
+  "adaptive/long": {
+    "exp": "step3b",
+    "config": "adaptive",
+    "variant": "long",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_ADAPTIVE": "1",
+      "ADACACHE_CKPT_FORMAT": "fp8"
+    },
+    "turn2": {
+      "c1": {
+        "prompt_tokens": 8779,
+        "cached_tokens": 8704,
+        "ttft_ms": 54.25,
+        "total_ms": 129.89,
+        "restored_from": "compressed",
+        "reply": " 364\n\nFact 201-5: item 5 in set 201 has value 364.\n\nAnswer:"
+      },
+      "c2": {
+        "prompt_tokens": 8780,
+        "cached_tokens": 8704,
+        "ttft_ms": 53.87,
+        "total_ms": 130.52,
+        "restored_from": "compressed",
+        "reply": " 283\n\nFact 202-5: item 5 in set 202 has value 283.\n\nAnswer:"
+      },
+      "c3": {
+        "prompt_tokens": 8781,
+        "cached_tokens": 8704,
+        "ttft_ms": 53.6,
+        "total_ms": 131.4,
+        "restored_from": "compressed",
+        "reply": " 202\nAnswer: 202\nAnswer: 202\nAnswer: 202\nAnswer: 202"
+      },
+      "c4": {
+        "prompt_tokens": 8781,
+        "cached_tokens": 8704,
+        "ttft_ms": 52.38,
+        "total_ms": 126.97,
+        "restored_from": "compressed",
+        "reply": " 121\n\nFact 204-5: item 5 in set 204 has value 121.\n\nAnswer:"
+      },
+      "c5": {
+        "prompt_tokens": 8781,
+        "cached_tokens": 8704,
+        "ttft_ms": 51.26,
+        "total_ms": 125.5,
+        "restored_from": "compressed",
+        "reply": " 40\n\nFact 205-5: item 5 in set 205 has value 40.\n\nAnswer:\nQuestion"
+      },
+      "c6": {
+        "prompt_tokens": 8781,
+        "cached_tokens": 8704,
+        "ttft_ms": 53.11,
+        "total_ms": 130.87,
+        "restored_from": "compressed",
+        "reply": " 959\n\nFact 206-5: item 5 in set 206 has value 959.\n\nAnswer:"
+      },
+      "c7": {
+        "prompt_tokens": 8780,
+        "cached_tokens": 8704,
+        "ttft_ms": 52.24,
+        "total_ms": 127.82,
+        "restored_from": "compressed",
+        "reply": " 878.\n\nQuestion: what is the value of item 3 in set 207?\nAnswer: 420.\n\n"
+      },
+      "c8": {
+        "prompt_tokens": 8779,
+        "cached_tokens": 8704,
+        "ttft_ms": 59.3,
+        "total_ms": 134.65,
+        "restored_from": "compressed",
+        "reply": " 797.\n\nQuestion: what is the value of item 3 in set 208?\nAnswer: 339.\n\n"
+      }
+    },
+    "after_park": [
+      "adacache: level 0 -> 1 (usage 1.00 >= 0.9) | level 1 (25%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: compressed 2 oldest state(s) | level 1 (25%) | states full 6 compressed 2 | pages 26/32",
+      "adacache: level 1 -> 2 (usage 0.94 >= 0.9) | level 2 (50%) | states full 7 compressed 2 | pages 30/32",
+      "adacache: compressed 3 oldest state(s) | level 2 (50%) | states full 4 compressed 5 | pages 21/32"
+    ],
+    "adacache_log": [
+      "adacache config: AdaCacheConfig(ckpt_format='fp8', adaptive=True, levels=(0.25, 0.5, 0.75), high_watermark=0.9, low_watermark=0.8)",
+      "adacache: cached-state store = adaptive, compressed format fp8 (TieredCheckpointStore)",
+      "adacache: adaptive store, 32 pages of 4.5 MiB, full-precision state = 4 pages (torch.float32), compressed = 1 page (fp8); levels (0.25, 0.5, 0.75), watermarks 0.8/0.9",
+      "adacache: checkpoint pool alloc/free routed through the adaptive store",
+      "adacache: level 0 -> 1 (usage 1.00 >= 0.9) | level 1 (25%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: compressed 2 oldest state(s) | level 1 (25%) | states full 6 compressed 2 | pages 26/32",
+      "adacache: level 1 -> 2 (usage 0.94 >= 0.9) | level 2 (50%) | states full 7 compressed 2 | pages 30/32",
+      "adacache: compressed 3 oldest state(s) | level 2 (50%) | states full 4 compressed 5 | pages 21/32",
+      "adacache: restore full=0 compressed=1 | level 2 (50%) | states full 5 compressed 5 | pages 25/32",
+      "adacache: restore full=0 compressed=1 | level 2 (50%) | states full 6 compressed 5 | pages 29/32",
+      "adacache: level 2 -> 3 (usage 0.91 >= 0.9) | level 3 (75%) | states full 6 compressed 5 | pages 29/32",
+      "adacache: compressed 4 oldest state(s) | level 3 (75%) | states full 2 compressed 9 | pages 17/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 3 compressed 9 | pages 21/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 9 | pages 25/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 3 compressed 10 | pages 22/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 10 | pages 26/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 3 compressed 11 | pages 23/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 11 | pages 27/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 3 compressed 12 | pages 24/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 12 | pages 28/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 5 compressed 12 | pages 32/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 4 compressed 13 | pages 29/32",
+      "adacache: at cap, asking SGLang to evict | level 3 (75%) | states full 4 compressed 13 | pages 29/32"
+    ],
+    "store": "adacache: cached-state store = adaptive, compressed format fp8 (TieredCheckpointStore)"
+  }
+}

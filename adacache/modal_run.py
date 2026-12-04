@@ -14,6 +14,10 @@ Data: synthetic prompts generated below (no dataset, no split).
   C ~8.8K tokens at turn 2), 12 fillers in between. Configs roomy, int8, fp8.
 --exp step3: warm-up, then 8 conversations (~2.1K tokens) all park after
   turn 1, then all return for turn 2 in the same order (oldest first).
+--exp step3b: same as step3, two variants, each on its own server:
+  newest : ~2.1K tokens, return newest first (recent ones stay full precision)
+  long   : ~8.7K tokens, return oldest first (recompute is slow enough to see)
+  Configs roomy, full, adaptive.
   Every cached-state store gets the same 32 pages (= stock int8 bytes):
   roomy    : 64 active slots, no separate store          (reference replies)
   full     : adaptive store, never compresses            (full precision, 8 states fit)
@@ -96,7 +100,11 @@ CONFIGS = {   # name -> (server flags, extra env)
     "full": (STORE, {"ADACACHE_ADAPTIVE": "1", "ADACACHE_LEVELS": "none"}),
     "adaptive": (STORE, {"ADACACHE_ADAPTIVE": "1", "ADACACHE_CKPT_FORMAT": "fp8"}),
 }
-DEFAULT_CONFIGS = {"step2": "roomy,int8,fp8", "step3": "roomy,full,adaptive,fp8all"}
+DEFAULT_CONFIGS = {"step2": "roomy,int8,fp8", "step3": "roomy,full,adaptive,fp8all",
+                   "step3b": "roomy,full,adaptive"}
+VARIANTS = {"step2": {"": {}}, "step3": {"": {}},
+            "step3b": {"newest": {"order": "newest", "facts": 80},
+                       "long": {"order": "oldest", "facts": 320}}}
 STEP3_CONVS = 8
 TRACKED = {"A": 80, "B": 160, "C": 320}   # facts per document
 
@@ -204,16 +212,17 @@ def step2_workload(name, out, tail):
               f"{m.get('cached_tokens')}, TTFT {ttft*1000:.1f} ms")
 
 
-def step3_workload(name, out, tail):
+def step3_workload(name, out, tail, order="oldest", facts=80):
     generate("Warm-up. " + doc(99, 20) + "Summarize:")
     first = {}
     for c in range(1, STEP3_CONVS + 1):
         k = f"c{c}"
-        t1 = doc(200 + c) + f"Question: what is the value of item 3 in set {200 + c}?\nAnswer:"
+        t1 = doc(200 + c, facts) + f"Question: what is the value of item 3 in set {200 + c}?\nAnswer:"
         reply, m, ttft, _ = generate(t1)
         first[k] = (t1, reply)
     out["after_park"] = tail.new()
-    for c in range(1, STEP3_CONVS + 1):
+    returns = range(1, STEP3_CONVS + 1)
+    for c in (reversed(returns) if order == "newest" else returns):
         k = f"c{c}"
         t1, reply1 = first[k]
         t2 = t1 + reply1 + f"\nQuestion: and item 5 in set {200 + c}?\nAnswer:"
@@ -230,12 +239,12 @@ def step3_workload(name, out, tail):
               f"TTFT {ttft*1000:.1f} ms")
 
 
-WORKLOADS = {"step2": step2_workload, "step3": step3_workload}
+WORKLOADS = {"step2": step2_workload, "step3": step3_workload, "step3b": step3_workload}
 
 
 @app.function(gpu="A100-40GB", volumes={"/hf": hf}, timeout=3600)
 def run(job):
-    exp, name = job
+    exp, name, variant = job
     install_hooks()
     flags, extra_env = CONFIGS[name]
     env = {**os.environ, **extra_env}
@@ -243,14 +252,15 @@ def run(job):
     cmd = ["python", "-m", "sglang.launch_server", "--model-path", MODEL,
            "--port", str(PORT), "--log-level", "info", *flags]
     print(" ".join(cmd), extra_env)
-    out = {"exp": exp, "config": name, "flags": flags, "env": extra_env, "turn2": {}}
+    out = {"exp": exp, "config": name, "variant": variant, "flags": flags, "env": extra_env,
+           "turn2": {}}
     with open(logpath, "w") as log:
         proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env)
         try:
             wait_ready(proc)
             tail = LogTail(logpath)
             tail.new()
-            WORKLOADS[exp](name, out, tail)
+            WORKLOADS[exp](name, out, tail, **VARIANTS[exp][variant])
         finally:
             proc.terminate()
             try:
@@ -261,6 +271,7 @@ def run(job):
     ada = [l[l.index("adacache"):] for l in lines if "adacache" in l]
     out["adacache_log"] = ada
     out["store"] = next((l for l in ada if "cached-state store" in l), None)
+    name = f"{name}/{variant}" if variant else name
     print(f"[{name}] store: {out['store'] or 'none (stock SGLang path)'}")
     for l in ada:
         if any(w in l for w in ("level ", "compressed ", "at cap", "adaptive store")):
@@ -278,25 +289,33 @@ def main(mode: str = "run", exp: str = "step2", configs: str = ""):
         test.remote()
         return
     names = (configs or DEFAULT_CONFIGS[exp]).split(",")
-    results = {r["config"]: r for r in run.map([(exp, n) for n in names])}
-    ref = results.get("roomy")
-    print("\n config    conv  prompt  cached  from        TTFT_ms  total_ms  reply==roomy")
-    for name in names:
-        for k, t in results[name]["turn2"].items():
-            same = "-" if ref is None else str(t["reply"] == ref["turn2"][k]["reply"])
-            print(f" {name:8} {k:>4} {t['prompt_tokens']:>7} {t['cached_tokens']:>7}  "
-                  f"{t.get('restored_from', '-'):10} {t['ttft_ms']:>8} {t['total_ms']:>9}  {same}")
-    print()
-    for name in names:
-        t2 = results[name]["turn2"].values()
-        hits = sum(1 for t in t2 if t["cached_tokens"])
-        comp = sum(1 for t in t2 if t.get("restored_from") == "compressed")
-        same = "-" if ref is None else sum(
-            t["reply"] == ref["turn2"][k]["reply"] for k, t in results[name]["turn2"].items())
-        ttft = sorted(t["ttft_ms"] for t in t2)
-        print(f" {name:8} hits {hits}/{len(ttft)}  from compressed {comp}  "
-              f"median TTFT {ttft[len(ttft) // 2]} ms  replies==roomy {same}  "
-              f"store: {results[name]['store'] or 'stock'}")
+    jobs = [(exp, n, v) for v in VARIANTS[exp] for n in names]
+    results = {}
+    for r in run.map(jobs):
+        results[f"{r['config']}/{r['variant']}" if r["variant"] else r["config"]] = r
+    for v in VARIANTS[exp]:
+        key = (lambda n: f"{n}/{v}") if v else (lambda n: n)
+        ref = results.get(key("roomy"))
+        if v:
+            print(f"\n===== variant {v}: {VARIANTS[exp][v]} =====")
+        print("\n config    conv  prompt  cached  from        TTFT_ms  total_ms  reply==roomy")
+        for name in names:
+            for k, t in results[key(name)]["turn2"].items():
+                same = "-" if ref is None else str(t["reply"] == ref["turn2"][k]["reply"])
+                print(f" {name:8} {k:>4} {t['prompt_tokens']:>7} {t['cached_tokens']:>7}  "
+                      f"{t.get('restored_from', '-'):10} {t['ttft_ms']:>8} {t['total_ms']:>9}  {same}")
+        print()
+        for name in names:
+            r = results[key(name)]
+            t2 = r["turn2"].values()
+            hits = sum(1 for t in t2 if t["cached_tokens"])
+            comp = sum(1 for t in t2 if t.get("restored_from") == "compressed")
+            fullp = sum(1 for t in t2 if t.get("restored_from") == "full")
+            same = "-" if ref is None else sum(
+                t["reply"] == ref["turn2"][k]["reply"] for k, t in r["turn2"].items())
+            ttft = sorted(t["ttft_ms"] for t in t2)
+            print(f" {name:8} hits {hits}/{len(ttft)}  from full {fullp}  from compressed {comp}  "
+                  f"median TTFT {ttft[len(ttft) // 2]} ms  replies==roomy {same}")
     outdir = HERE / "results"
     outdir.mkdir(exist_ok=True)
     path = outdir / f"{exp}_{datetime.datetime.now():%Y%m%d_%H%M%S}.json"

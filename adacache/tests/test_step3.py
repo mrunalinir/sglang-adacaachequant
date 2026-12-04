@@ -136,6 +136,16 @@ def test_level_drops_when_usage_falls():
     assert sim.st.level < 3
 
 
+def test_level_does_not_flap_while_states_only_grow():
+    sim = Sim(_store())
+    levels = []
+    while sim.st.stats["refused"] == 0:
+        sim.put(len(levels))
+        levels.append(sim.st.level)
+    assert levels == sorted(levels), f"level went down with no state freed: {levels}"
+    assert sim.st.stats["level_down"] == 0
+
+
 def test_int8_format_also_works():
     sim = Sim(_store(ADACACHE_CKPT_FORMAT="int8"))
     slots = [sim.put(i) for i in range(10)]
