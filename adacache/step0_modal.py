@@ -1,27 +1,27 @@
-"""Step 0 on the team fork: watch SGLang park, evict and restore a conversation.
+"""Step 0b on the team fork: time and compare a returning conversation (no code changes).
 
-No SGLang code is changed. Modal builds THIS fork from source (python/ + rust/)
-into the image, so whatever is in the fork is what runs.
+Modal builds THIS fork from source (python/ + rust/) into the image.
 
 Data: synthetic prompts generated below (no dataset, no split). Per config:
-1 tracked conversation (A, 2 turns, ~1.2K tokens) + 12 filler conversations.
-This is a mechanism check only, not a reported result.
+3 tracked conversations of different lengths (A ~1.75K, B ~3.5K, C ~7K tokens,
+2 turns each) + 12 filler conversations (~1.75K each). Mechanism check, not a
+reported result.
 
-For each config it starts the server on one A100-40GB, then
-  1. conversation A, turn 1        -> A's state is cached (parked)
-  2. 12 fillers, one at a time     -> fill the state cache
-  3. conversation A, turn 2        -> did A come back from the cache?
-and prints cached_tokens for A's turn 2 plus the server's cache log lines.
+Order per config: warm-up, A/B/C turn 1, 12 fillers, A/B/C turn 2.
+For each turn 2 it records: tokens served from cache, time to first token
+(TTFT, includes prefill or restore), total time, and the greedy reply text.
+The local side compares each reply to the roomy reply for the same conversation
+and writes adacache/results/step0b_<time>.json.
 
-  roomy : 64 state slots                      -> expect a big cache hit
-  tight : 8 state slots (stock)               -> A evicted: expect ~0 (recompute)
-  int8  : 8 active + 32 int8 cached slots     -> A kept compressed: expect a hit
+  roomy : 64 state slots                      -> hit, short TTFT
+  tight : 8 state slots (stock)               -> evicted, full recompute
+  int8  : 8 active + 32 int8 cached slots     -> kept in int8, restored
 
 Commands (from the fork root):
-  modal run adacache/step0_modal.py --mode check            # build + import only (no GPU)
-  modal run adacache/step0_modal.py --configs roomy         # one config
-  modal run adacache/step0_modal.py                         # all three
+  modal run adacache/step0_modal.py --mode check
+  modal run adacache/step0_modal.py                     # all three, in parallel
 """
+import datetime
 import json
 import subprocess
 import time
@@ -79,13 +79,30 @@ def doc(i, n=80):
 
 
 def generate(text, max_new=32):
-    body = {"text": text, "sampling_params": {"max_new_tokens": max_new, "temperature": 0}}
+    """Streamed request. Returns reply text, meta_info, TTFT (s), total (s)."""
+    body = {"text": text, "stream": True,
+            "sampling_params": {"max_new_tokens": max_new, "temperature": 0}}
     req = urllib.request.Request(f"http://127.0.0.1:{PORT}/generate",
                                  data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
+    t0 = time.perf_counter()
+    ttft, last = None, None
     with urllib.request.urlopen(req, timeout=600) as r:
-        out = json.loads(r.read())
-    return out["text"], out["meta_info"]
+        for raw in r:
+            line = raw.decode().strip()
+            if not line.startswith("data:"):
+                continue
+            payload = line[5:].strip()
+            if payload == "[DONE]":
+                break
+            if ttft is None:
+                ttft = time.perf_counter() - t0
+            last = json.loads(payload)
+    total = time.perf_counter() - t0
+    return last["text"], last["meta_info"], ttft, total
+
+
+TRACKED = {"A": 80, "B": 160, "C": 320}   # facts per document -> ~1.75K / 3.5K / 7K tokens
 
 
 def wait_ready(proc, timeout=1200):
@@ -117,19 +134,31 @@ def run(name: str):
     cmd = ["python", "-m", "sglang.launch_server", "--model-path", MODEL,
            "--port", str(PORT), "--log-level", "info", *CONFIGS[name]]
     print(" ".join(cmd))
+    out = {"config": name, "flags": CONFIGS[name], "turn2": {}}
     with open(logpath, "w") as log:
         proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
         try:
             wait_ready(proc)
-            turn1 = doc(0) + "Question: what is the value of item 3 in set 0?\nAnswer:"
-            reply, m1 = generate(turn1)
-            print(f"[{name}] A turn 1: prompt {m1.get('prompt_tokens')}, cached {m1.get('cached_tokens')}")
+            generate("Warm-up. " + doc(99, 20) + "Summarize:")
+            first = {}
+            for k, n in TRACKED.items():
+                t1 = doc(100 + n, n) + f"Question: what is the value of item 3 in set {100 + n}?\nAnswer:"
+                reply, m, ttft, tot = generate(t1)
+                first[k] = (t1, reply)
+                print(f"[{name}] {k} turn 1: prompt {m.get('prompt_tokens')}, cached {m.get('cached_tokens')}, "
+                      f"TTFT {ttft*1000:.1f} ms")
             for i in range(1, 13):
-                _, mf = generate(doc(i) + "Summarize in one line:")
-                print(f"[{name}] filler {i}: cached {mf.get('cached_tokens')}")
-            turn2 = turn1 + reply + "\nQuestion: and item 5 in set 0?\nAnswer:"
-            _, m2 = generate(turn2)
-            print(f"[{name}] A turn 2: prompt {m2.get('prompt_tokens')}, CACHED {m2.get('cached_tokens')}")
+                generate(doc(i) + "Summarize in one line:")
+            for k, n in TRACKED.items():
+                t1, reply1 = first[k]
+                t2 = t1 + reply1 + f"\nQuestion: and item 5 in set {100 + n}?\nAnswer:"
+                reply, m, ttft, tot = generate(t2)
+                out["turn2"][k] = {"prompt_tokens": m.get("prompt_tokens"),
+                                   "cached_tokens": m.get("cached_tokens"),
+                                   "ttft_ms": round(ttft * 1000, 2),
+                                   "total_ms": round(tot * 1000, 2), "reply": reply}
+                print(f"[{name}] {k} turn 2: prompt {m.get('prompt_tokens')}, CACHED {m.get('cached_tokens')}, "
+                      f"TTFT {ttft*1000:.1f} ms, total {tot*1000:.1f} ms")
         finally:
             proc.terminate()
             try:
@@ -137,11 +166,12 @@ def run(name: str):
             except subprocess.TimeoutExpired:
                 proc.kill()
     lines = open(logpath).read().splitlines()
-    keep = [l for l in lines if "#cached-token" in l or "mamba usage" in l
-            or "Error" in l or "error" in l]
-    print(f"----- {name}: server log, cache lines and errors -----")
-    print("\n".join(keep[-40:]) if keep else "\n".join(lines[-40:]))
+    errs = [l for l in lines if "Traceback" in l or "Error" in l]
+    if errs:
+        print(f"----- {name}: server errors -----")
+        print("\n".join(errs[-20:]))
     hf.commit()
+    return out
 
 
 @app.local_entrypoint()
@@ -149,5 +179,18 @@ def main(mode: str = "run", configs: str = "roomy,tight,int8"):
     if mode == "check":
         check.remote()
         return
-    for name in configs.split(","):
-        run.remote(name)
+    names = configs.split(",")
+    results = {r["config"]: r for r in run.map(names)}
+    ref = results.get("roomy")
+    print("\n config  conv  prompt  cached  TTFT_ms  total_ms  reply==roomy")
+    for name in names:
+        for k, t in results[name]["turn2"].items():
+            same = "-" if ref is None else str(t["reply"] == ref["turn2"][k]["reply"])
+            print(f" {name:6} {k:>4} {t['prompt_tokens']:>7} {t['cached_tokens']:>7} "
+                  f"{t['ttft_ms']:>8} {t['total_ms']:>9}  {same}")
+    outdir = Path(__file__).resolve().parent / "results"
+    outdir.mkdir(exist_ok=True)
+    path = outdir / f"step0b_{datetime.datetime.now():%Y%m%d_%H%M%S}.json"
+    path.write_text(json.dumps(results, indent=2))
+    print(f"\nsaved {path}")
+
