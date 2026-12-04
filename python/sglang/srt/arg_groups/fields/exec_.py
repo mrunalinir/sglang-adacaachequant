@@ -669,7 +669,7 @@ class ExecMamba(msgspec.Struct):
     ] = False
     int8_mamba_ckpt_size: A[
         Optional[int],
-        "Number of int8 mamba checkpoint slots (default: 2x the active mamba pool size).",
+        "Number of int8 mamba checkpoint slots, or of FP8 states the state pool of --enable-adaptive-kv-precision has room for (default: 2x the active mamba pool size).",
     ] = None
     linear_attn_backend: A[
         str,

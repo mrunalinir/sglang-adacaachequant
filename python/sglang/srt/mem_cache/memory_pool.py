@@ -1729,6 +1729,7 @@ class HybridReqToTokenPool(ReqToTokenPool):
         # Optional int8 checkpoint pool: the radix caches states here (int8) instead
         # of holding them in the active bf16 pool -> ~2x cached-prefix capacity at
         # fixed memory. Strategy-agnostic (no_buffer / extra_buffer / spec).
+        from sglang.srt.mem_cache.kv_precision.state_pool import maybe_build_state_pool
         from sglang.srt.mem_cache.mamba_checkpoint_pool import (
             maybe_init_int8_mamba_checkpoint_pool,
         )
@@ -1739,14 +1740,21 @@ class HybridReqToTokenPool(ReqToTokenPool):
             mamba_layer_ids=mamba_layer_ids,
             device=device,
         )
+        if self.mamba_ckpt_pool is None:
+            self.mamba_ckpt_pool = maybe_build_state_pool(
+                cache_params=cache_params,
+                num_layers=len(mamba_layer_ids),
+                num_active_slots=mamba_size,
+                device=device,
+            )
         if self.mamba_ckpt_pool is not None and (
             self.short_conv_pool.enabled or self.ngram_pool.enabled
         ):
-            # The int8 checkpoint pool frees the bf16 slot after donating its state,
+            # The checkpoint pool frees the bf16 slot after donating its state,
             # taking the bf16-slot-indexed PLE side states with it.
             raise ValueError(
-                "--enable-int8-mamba-checkpoint is incompatible with Qwen4-Exp "
-                "PLE side states"
+                "--enable-int8-mamba-checkpoint and --enable-adaptive-kv-precision "
+                "are incompatible with Qwen4-Exp PLE side states"
             )
 
         self.device = device

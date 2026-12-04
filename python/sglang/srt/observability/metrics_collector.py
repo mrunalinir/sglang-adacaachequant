@@ -100,6 +100,8 @@ class SchedulerStats:
     #                   one swa band and no state band.
     # adaptive_fp8_kv_ratio: part of the held KV tokens that --enable-adaptive-kv-precision moved to
     #                   FP8; None (no sample) when it is off, whatever dtype the pool itself has.
+    # adaptive_fp8_state_ratio: the same of the recurrent (GDN, Mamba, KDA) states the prefix cache
+    #                   holds; None (no sample) when they do not adapt.
     token_usage: float = 0.0
     full_token_usage: float = 0.0
     window_token_usage: Dict[str, float] = field(default_factory=dict)
@@ -107,6 +109,7 @@ class SchedulerStats:
     mamba_usage: float = 0.0
     total_kv_bytes_usage: Optional[float] = None
     adaptive_fp8_kv_ratio: Optional[float] = None
+    adaptive_fp8_state_ratio: Optional[float] = None
 
     # Absolute token counts for the full-attention KV cache pool.
     # Invariant: kv_available_tokens + kv_evictable_tokens + kv_used_tokens <= max_total_num_tokens
@@ -464,6 +467,12 @@ class SchedulerMetricsCollector(_StatLoggerDIMixin):
         self.adaptive_fp8_kv_ratio = Gauge(
             name="sglang:adaptive_fp8_kv_ratio",
             documentation="The share (0-1) of all held KV tokens, running and cached, that adaptive KV precision moved to FP8; only with --enable-adaptive-kv-precision.",
+            labelnames=labels.keys(),
+            multiprocess_mode="mostrecent",
+        )
+        self.adaptive_fp8_state_ratio = Gauge(
+            name="sglang:adaptive_fp8_state_ratio",
+            documentation="The share (0-1) of the cached recurrent (GDN, Mamba, KDA) states that adaptive KV precision moved to FP8; only for hybrid models with --enable-adaptive-kv-precision.",
             labelnames=labels.keys(),
             multiprocess_mode="mostrecent",
         )
@@ -1771,6 +1780,10 @@ class SchedulerMetricsCollector(_StatLoggerDIMixin):
             self._log_gauge(self.total_kv_bytes_usage, stats.total_kv_bytes_usage)
         if stats.adaptive_fp8_kv_ratio is not None:
             self._log_gauge(self.adaptive_fp8_kv_ratio, stats.adaptive_fp8_kv_ratio)
+        if stats.adaptive_fp8_state_ratio is not None:
+            self._log_gauge(
+                self.adaptive_fp8_state_ratio, stats.adaptive_fp8_state_ratio
+            )
 
         # Absolute token counts
         self._log_gauge(self.num_used_tokens, stats.num_used_tokens)

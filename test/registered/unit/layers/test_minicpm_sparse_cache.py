@@ -153,6 +153,8 @@ def test_reserved_slots_are_excluded_from_full_pool_invariant():
         supports_mamba=lambda: True,
         supports_prefix_sharing=lambda: False,
         full_protected_size=lambda: 0,
+        adaptive_fp8_kv_ratio=lambda: None,
+        adaptive_fp8_state_ratio=lambda: None,
     )
     observer = _state_model_observer(pool, allocator, tree_cache)
     checker = SchedulerInvariantChecker(

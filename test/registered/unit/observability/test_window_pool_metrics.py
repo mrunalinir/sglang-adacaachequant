@@ -51,6 +51,8 @@ def _three_window_observer():
         window_sub_pools=lambda: _WINDOWS,
         window_evictable_size=lambda name: evictable[name],
         full_evictable_size=lambda: 150,
+        adaptive_fp8_kv_ratio=lambda: None,
+        adaptive_fp8_state_ratio=lambda: None,
     )
     return SchedulerPoolStatsObserver(
         tree_cache=tree_cache,
@@ -196,15 +198,17 @@ class TestWindowPoolMetrics(CustomTestCase):
 
     def test_adaptive_fp8_ratio_has_no_sample_when_off(self):
         """A pool the user runs in FP8 must not read as adaptively converted."""
-        for ratio, expected in ((None, []), (0.25, [0.25])):
+        names = ("adaptive_fp8_kv_ratio", "adaptive_fp8_state_ratio")
+        cases = [(name, *c) for name in names for c in ((None, []), (0.25, [0.25]))]
+        for name, ratio, expected in cases:
             registry = prometheus_client.CollectorRegistry()
-            stats = SchedulerStats(adaptive_fp8_kv_ratio=ratio)
+            stats = SchedulerStats(**{name: ratio})
             _collector(registry).log_stats(stats)
             samples = [
                 sample.value
                 for family in registry.collect()
                 for sample in family.samples
-                if sample.name == "sglang:adaptive_fp8_kv_ratio"
+                if sample.name == f"sglang:{name}"
             ]
             self.assertEqual(samples, expected)
 
@@ -276,6 +280,8 @@ class TestWindowPoolMetrics(CustomTestCase):
                 window_sub_pools=lambda: (("swa", 4096),),
                 window_evictable_size=lambda name: {"swa": 30}[name],
                 full_evictable_size=lambda: 100,
+                adaptive_fp8_kv_ratio=lambda: None,
+                adaptive_fp8_state_ratio=lambda: None,
             ),
             storage=storage,
             token_to_kv_pool_allocator=allocator,

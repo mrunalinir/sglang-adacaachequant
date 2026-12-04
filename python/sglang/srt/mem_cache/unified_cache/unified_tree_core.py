@@ -2388,7 +2388,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
 
         self.kv_events.record_remove(node, medium=StorageMedium.CPU)
         for comp in self.components:
-            _, hf = self._evict_component_and_detach_lru(
+            df, hf = self._evict_component_and_detach_lru(
                 node,
                 comp,
                 target=EvictLayer.ALL,
@@ -2397,7 +2397,7 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                 host_frees=host_frees,
                 cache_actions=cache_actions,
             )
-            tracker[comp.component_type] += hf
+            tracker[comp.component_type] += df + hf
         self.evictable_host_leaves.discard(node)
         self._remove_leaf_from_parent(node)
         self._iteratively_delete_tombstone_leaf(
@@ -2475,8 +2475,11 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             target != EvictLayer.DEVICE or trigger.collapses_leaves()
         )
         base_evicted = False
+        # Full can leave the device for its FP8 copy, and a state can leave a node
+        # whose FP8 descendants need its Full value: neither takes the other along.
+        keeps_others = self.aux_stays_on_device and target is EvictLayer.DEVICE
 
-        for comp in self.components:
+        for comp in () if keeps_others else self.components:
             if self._should_cascade_evict_component(
                 node, trigger, comp, target, is_leaf
             ):
@@ -2654,6 +2657,10 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
             has_host = cur.component_data[ct].host_value is not None
 
             if has_device:
+                self._update_evictable_leaf_sets(cur)
+                break
+
+            if has_host and self.aux_stays_on_device:
                 self._update_evictable_leaf_sets(cur)
                 break
 
@@ -3490,7 +3497,11 @@ class UnifiedTreeCore(UnifiedTreeCoreInterface):
                 if ct == FCT:
                     continue
                 cd = node.component_data[ct]
-                if cd.value is not None and not full_dev:
+                if (
+                    cd.value is not None
+                    and not full_dev
+                    and not self.aux_stays_on_device
+                ):
                     E(f"node {nid} {ct} device present but Full.value=None")
                 if cd.host_value is not None and not full_hst:
                     # write_back reclaim takes only the Full host layer; an

@@ -232,8 +232,13 @@ class MambaComponent(TreeComponent):
         # Copy-on-write the matched device mamba state into a per-request slot.
         if not params.cow_mamba:
             return result
+        # A best match past the device prefix becomes usable only once its Full KV
+        # is restored; until then the state must not be ahead of the KV.
         src_index = self.tree_core.get_component_device_value(
-            result.best_match_node, self.component_type
+            result.last_device_node
+            if self.tree_core.aux_stays_on_device
+            else result.best_match_node,
+            self.component_type,
         )
         if src_index is None:
             # A source from an earlier match of an unadmitted request may have
@@ -263,6 +268,14 @@ class MambaComponent(TreeComponent):
         req.kv.mamba_cow_src_index = src_index
         req.kv.mamba_needs_clear = False
         return result
+
+    def stage_restored_state(self, req: Req, node_id: NodeId) -> None:
+        """Start ``req`` from the state of ``node_id``, whose Full KV is back on the
+        device; a slot not bound yet is bound with the row."""
+        req.kv.mamba_cow_src_index = self.tree_core.get_component_device_value(
+            node_id, self.component_type
+        )
+        req.kv.mamba_needs_clear = False
 
     def _mamba_host_only_checkpoint(self) -> bool:
         return self.host_only_checkpoint
@@ -626,7 +639,7 @@ class MambaComponent(TreeComponent):
 
         x = self._evict_device_cursor
         assert x.component_data[ct].value is not None
-        if x in self.tree_core.evictable_device_leaves and (
+        if self._is_collapsible_leaf(x) and (
             not enabled or self._can_evict_leaf_atomically(x)
         ):
             self._evict_device_cursor = (
@@ -653,9 +666,16 @@ class MambaComponent(TreeComponent):
         cache_actions: list[CacheAction | ComponentAction],
     ) -> Optional[InternalStateBackup]:
         """Tombstone one internal state, or ask for its host backup first."""
+        if x in self.tree_core.evictable_host_leaves:
+            # Full KV that no state below can resume from goes with its state.
+            self.tree_core._evict_host_leaf(
+                x, tracker, device_frees, host_frees, cache_actions
+            )
+            return None
         cd = x.component_data[self.component_type]
         if (
-            self.tree_core.enable_hicache
+            not self.tree_core.aux_stays_on_device
+            and self.tree_core.enable_hicache
             and self.tree_core.is_write_back
             and cd.host_value is None
             and x.component_data[BASE_COMPONENT_TYPE].value is not None
@@ -788,10 +808,19 @@ class MambaComponent(TreeComponent):
             x = self._cost_pop()
         if x is None:
             return None
-        if x in self.tree_core.evictable_device_leaves:
+        if self._is_collapsible_leaf(x):
             return x.id
         return self._evict_internal_state(
             x, tracker, device_frees, host_frees, cache_actions
+        )
+
+    def _is_collapsible_leaf(self, node: UnifiedTreeNode) -> bool:
+        """Whether evicting the node's state deletes the node through the cache."""
+        if node not in self.tree_core.evictable_device_leaves:
+            return False
+        # FP8 descendants keep their states, so only this one goes.
+        return not (
+            self.tree_core.aux_stays_on_device and (node.children or node.backuped)
         )
 
     def acquire_component_lock(

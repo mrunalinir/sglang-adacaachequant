@@ -72,6 +72,10 @@ from sglang.srt.mem_cache.deepseek_v4_memory_pool import (
 )
 from sglang.srt.mem_cache.draft_kv_budget import resolve_dflash_draft_cell_size
 from sglang.srt.mem_cache.hisparse_memory_pool import HiSparseDSATokenToKVPool
+from sglang.srt.mem_cache.kv_precision.state_pool import (
+    state_pool_bytes,
+    state_pool_bytes_per_active_slot,
+)
 from sglang.srt.mem_cache.memory_pool import (
     DSATokenToKVPool,
     HybridLinearKVPool,
@@ -4027,10 +4031,14 @@ class KVCacheConfigurator:
                 total_rest_memory = total_rest_memory - (intermediate_size / (1 << 30))
             else:
                 per_slot = per_req + extra_per_slot
+                cached_per_slot = state_pool_bytes_per_active_slot(
+                    cache_params=config.mamba2_cache_params
+                )
                 get_context().override(
                     "mamba_pool.memory_budget",
                     max_mamba_cache_size=int(
-                        (mamba_budget_bytes - fixed_state_bytes - per_slot) // per_slot
+                        (mamba_budget_bytes - fixed_state_bytes - per_slot)
+                        // (per_slot + cached_per_slot)
                     ),
                 )
 
@@ -4054,6 +4062,10 @@ class KVCacheConfigurator:
         mamba_state_memory = (
             (get_schedule().max_mamba_cache_size + 1) * (stage_per_req + extra_per_slot)
             + fixed_state_bytes
+            + state_pool_bytes(
+                cache_params=config.mamba2_cache_params,
+                num_active_slots=get_schedule().max_mamba_cache_size,
+            )
         ) / (1 << 30)
         return total_rest_memory - mamba_state_memory
 

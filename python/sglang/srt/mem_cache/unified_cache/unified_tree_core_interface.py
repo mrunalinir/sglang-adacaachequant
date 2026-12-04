@@ -623,6 +623,9 @@ class UnifiedTreeCoreInterface(ABC):
     # Whether the core can serve a lossy host tier (adaptive KV precision), whose
     # copies are dropped as soon as the node has a device value again.
     supports_adaptive_precision: bool = False
+    # Only FULL has a host tier (adaptive KV precision): a node whose FULL value left
+    # the device keeps its state there, where the state's own eviction finds it.
+    aux_stays_on_device: bool = False
 
     def full_host_duplicate_tokens(self) -> int:
         """FULL tokens held on both tiers, pinned host values included."""

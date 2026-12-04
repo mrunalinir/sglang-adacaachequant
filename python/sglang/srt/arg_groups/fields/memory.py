@@ -112,8 +112,12 @@ class Memory(msgspec.Struct):
                 "load, inside the BF16 KV pool, and restore it to BF16 on a hit. The "
                 "part grows with KV pool usage by --adaptive-kv-precision-stages; KV "
                 "is evicted once the last stage is reached and the pool is full. A "
-                "restored prefix carries the FP8 rounding. Supports full-attention "
-                "MHA models with a BF16 KV pool on NVIDIA GPUs."
+                "restored prefix carries the FP8 rounding. Covers the full-attention "
+                "(MHA) KV and, on hybrid models, the cached recurrent (GDN, Mamba, "
+                "KDA) states with their conv windows: those live in a pool of their "
+                "own of --int8-mamba-ckpt-size FP8 states, with stages by that "
+                "pool's usage. --enable-int8-mamba-checkpoint chooses another store "
+                "for the states. Needs a BF16 KV pool on NVIDIA GPUs."
             ),
         ),
     ] = False

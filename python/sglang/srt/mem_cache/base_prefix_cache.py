@@ -756,6 +756,11 @@ class BasePrefixCache(ABC, PrefixCacheTrait):
         """Part of the held KV that adaptive precision moved to FP8; None when off."""
         return None
 
+    def adaptive_fp8_state_ratio(self) -> Optional[float]:
+        """Part of the cached recurrent states that adaptive precision moved to FP8;
+        None when they do not adapt."""
+        return None
+
     def window_evictable_size(self, sub_pool: str) -> int:
         """Evictable tokens of one window sub-pool."""
         return 0

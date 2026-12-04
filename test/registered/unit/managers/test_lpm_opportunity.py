@@ -7,7 +7,7 @@ from unittest.mock import patch
 from sglang.srt.managers.lpm_opportunity import RECHECK_PASSES
 from sglang.srt.managers.schedule_policy import SchedulePolicy
 from sglang.srt.mem_cache.radix_cache import RadixCache
-from sglang.srt.runtime_context import publish, reset_context
+from sglang.srt.runtime_context import get_memory, publish, reset_context
 from sglang.srt.server_args import ServerArgs
 from sglang.test.ci.ci_register import register_cpu_ci
 from sglang.test.scheduler_test_utils import FakeReq
@@ -58,6 +58,14 @@ class TestOpportunity(unittest.TestCase):
         self.cache.token_to_kv_pool_allocator.size = 1000000
         self.assertFalse(self.p._should_start_bounded_batch(rs))
         self.assertEqual(self.p._lpm_gate_competition["risk_tokens"], 0)
+
+    def test_adaptive_kv_precision_closes_the_gate(self):
+        """The gate was measured on caches whose hits are all ready to use."""
+        qualifying = [req(i) for i in range(150)]
+        with get_memory().override(enable_adaptive_kv_precision=True):
+            self.assertFalse(self.p._should_start_bounded_batch(qualifying))
+        self.p._lpm_gate_calls = 0
+        self.assertTrue(self.p._should_start_bounded_batch(qualifying))
 
     def test_failed_gate_preserves_fcfs_and_no_members(self):
         rs = [req(i, False) for i in range(129)]

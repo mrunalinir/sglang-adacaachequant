@@ -13,6 +13,8 @@ Load-adaptive precision for the conversation states SGLang keeps in its cache
 | `hooks.py` | Functions SGLang's hook lines call |
 | `tests/test_steps12.py` | CPU tests for Steps 1 and 2 |
 | `tests/test_step3.py` | CPU tests for Step 3 |
+| `tests/test_store_edges.py` | CPU tests of settings, fp8 math, hooks and store edge cases; known bugs are marked `@known_bug` |
+| `tests/test_real_tree.py` | CPU tests of the stores under SGLang's own radix tree |
 | `modal_run.py` | Modal runner: `--mode test` (CPU), `--exp step2`, `--exp step3` |
 | `step0_modal.py` | Step 0 / 0b runner (stock SGLang, kept for reproducibility) |
 | `results/` | JSON output of every run |

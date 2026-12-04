@@ -148,6 +148,7 @@ if TYPE_CHECKING:
     from sglang.srt.managers.req import Req, ReqKvInfo
     from sglang.srt.mem_cache.cache_init_params import CacheInitParams
     from sglang.srt.mem_cache.kv_precision.config import AdaptiveKVPrecisionConfig
+    from sglang.srt.mem_cache.kv_precision.state_pool import AdaptiveStatePool
     from sglang.srt.mem_cache.kv_precision.tier import AdaptiveKVPrecision
     from sglang.srt.mem_cache.unified_cache.unified_tree_core_interface import (
         BaseEvictionResult,
@@ -237,6 +238,7 @@ class UnifiedRadixCache(BasePrefixCache):
     _heals_storage_swa_gap: bool = False
     # Keeps the coldest cached KV in FP8 on the device; built by the registry.
     adaptive_precision: Optional[AdaptiveKVPrecision] = None
+    adaptive_states: Optional[AdaptiveStatePool] = None
 
     def __init__(
         self,
@@ -572,6 +574,7 @@ class UnifiedRadixCache(BasePrefixCache):
             build_codec,
             check_pool,
             num_slots_of,
+            state_pool_of,
         )
         from sglang.srt.mem_cache.kv_precision.tier import AdaptiveKVPrecision
 
@@ -583,6 +586,7 @@ class UnifiedRadixCache(BasePrefixCache):
                 f"{type(self.tree_core).__name__}."
             )
         self.tree_core.set_hicache_enabled()
+        self.tree_core.aux_stays_on_device = True
         # Nodes get a host value only when cooled, never on insert.
         self.is_write_back = True
         storage, sub_pool = self.components[BASE_COMPONENT_TYPE].storage_and_sub_pool()
@@ -596,6 +600,9 @@ class UnifiedRadixCache(BasePrefixCache):
             num_slots=num_slots_of(allocator),
             apply_result=self._apply_eviction_result,
         )
+        self.adaptive_states = state_pool_of(allocator)
+        if self.adaptive_states is not None:
+            self.adaptive_states.bind_forward_stream(forward_stream)
 
     def init_hicache(self, server_args: ServerArgs, params: CacheInitParams) -> None:
         """Initialize HiCache infrastructure."""
@@ -1128,8 +1135,12 @@ class UnifiedRadixCache(BasePrefixCache):
 
         if self.adaptive_precision is not None:
             freed = self.adaptive_precision.reclaim(params.num_tokens)
+            self._evict_states(params.mamba_num, tracker, demand=demand)
             self.update_eviction_metrics(freed, start_time)
-            return EvictResult(num_tokens_evicted=freed)
+            return EvictResult(
+                num_tokens_evicted=freed,
+                mamba_num_evicted=tracker.get(self.slot_id(TREE_STATE), 0),
+            )
 
         if (
             demand is None
@@ -1160,6 +1171,25 @@ class UnifiedRadixCache(BasePrefixCache):
                 name: tracker.get(ct, 0)
                 for ct, name in self._window_sub_pools_by_slot().items()
             },
+        )
+
+    def _evict_states(
+        self,
+        num_states: int,
+        tracker: dict[ComponentType, int],
+        *,
+        demand: Optional[dict[ComponentType, int]],
+    ) -> None:
+        """Evict only states, with the KV that no state can resume from anymore."""
+        state = self.slot_id(TREE_STATE)
+        if state is None or num_states <= 0:
+            return
+        request = {ct: 0 for ct in self.tree_components}
+        request[state] = num_states
+        self._evict_components(
+            request,
+            tracker,
+            demand=None if demand is None else {state: demand[state]},
         )
 
     def _free_values(
@@ -1252,7 +1282,9 @@ class UnifiedRadixCache(BasePrefixCache):
     ) -> Optional[BackupKV]:
         """Evict one device leaf, consuming its step result; returns the
         deferred write-back BackupKV when one must run before the demote."""
-        result = self.tree_core.evict_device_leaf(node_id, self.is_write_back)
+        result = self.tree_core.evict_device_leaf(
+            node_id, self.is_write_back and self.adaptive_precision is None
+        )
         self._apply_eviction_result(result)
         if self._tracks_write_through_unbacked_evictions():
             self._record_dropped_tokens(
@@ -2509,7 +2541,7 @@ class UnifiedRadixCache(BasePrefixCache):
     ) -> bool:
         """Load evicted KV data from host back to device (H→D)."""
         if self.adaptive_precision is not None:
-            return self.adaptive_precision.restore(node_id, mem_quota=mem_quota)
+            return self._restore_adaptive_precision(node_id, mem_quota, req)
         if self.cache_controller is None:
             return False
 
@@ -2539,6 +2571,22 @@ class UnifiedRadixCache(BasePrefixCache):
         finally:
             for comp in self._components_tuple:
                 comp.finalize_load_back(req, preps[comp.component_type], success)
+
+    def _restore_adaptive_precision(
+        self, node_id: NodeId, mem_quota: Optional[int], req: Optional[Req]
+    ) -> bool:
+        state = self.component_of(TREE_STATE)
+        if state is None:
+            return self.adaptive_precision.restore(node_id, mem_quota=mem_quota)
+        # The state may be gone since the match; the KV alone cannot be resumed from.
+        value = self.tree_core.get_component_device_value(node_id, state.component_type)
+        if value is None:
+            return False
+        if not self.adaptive_precision.restore(node_id, mem_quota=mem_quota):
+            return False
+        if req is not None:
+            state.stage_restored_state(req, node_id)
+        return True
 
     def _load_back_transfers(
         self,
@@ -5143,6 +5191,11 @@ class UnifiedRadixCache(BasePrefixCache):
         if self.adaptive_precision is None:
             return None
         return self.adaptive_precision.kv_ratio
+
+    def adaptive_fp8_state_ratio(self) -> Optional[float]:
+        if self.adaptive_states is None:
+            return None
+        return self.adaptive_states.fp8_ratio
 
     def _carrier_tokens(self) -> int:
         """Pool tokens under FP8 pages; dropping those pages returns them."""

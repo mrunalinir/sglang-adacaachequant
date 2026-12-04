@@ -87,6 +87,8 @@ class PoolStats:
 
     # Part of the held KV that adaptive precision moved to FP8; None when it is off
     adaptive_fp8_kv_ratio: Optional[float] = None
+    # The same of the cached recurrent states
+    adaptive_fp8_state_ratio: Optional[float] = None
 
     # For mamba pools
     mamba_capacity: Optional[int] = None
@@ -180,7 +182,10 @@ class PoolStats:
     def _adaptive_fp8_msg_parts(self) -> List[str]:
         if self.adaptive_fp8_kv_ratio is None:
             return []
-        return [f"adaptive fp8 kv: {self.adaptive_fp8_kv_ratio:.1%}"]
+        parts = [f"adaptive fp8 kv: {self.adaptive_fp8_kv_ratio:.1%}"]
+        if self.adaptive_fp8_state_ratio is not None:
+            parts.append(f"adaptive fp8 state: {self.adaptive_fp8_state_ratio:.1%}")
+        return parts
 
     def update_scheduler_stats(self, stats: SchedulerStats) -> None:
         """Update pool-related fields on SchedulerStats."""
@@ -190,6 +195,7 @@ class PoolStats:
         stats.full_token_usage = self.full_token_usage
         stats.total_kv_bytes_usage = self.total_kv_bytes_usage
         stats.adaptive_fp8_kv_ratio = self.adaptive_fp8_kv_ratio
+        stats.adaptive_fp8_state_ratio = self.adaptive_fp8_state_ratio
         stats.window_token_usage = {w.name: w.token_usage for w in self.windows}
         stats.window_available_tokens = {w.name: w.available_size for w in self.windows}
         stats.window_evictable_tokens = {w.name: w.evictable_size for w in self.windows}
@@ -282,6 +288,8 @@ class SchedulerPoolStatsObserver:
             pool_stats.mamba_available_size = mamba_stats.mamba_available_size
             pool_stats.mamba_evictable_size = mamba_stats.mamba_evictable_size
 
+        pool_stats.adaptive_fp8_kv_ratio = self.tree_cache.adaptive_fp8_kv_ratio()
+        pool_stats.adaptive_fp8_state_ratio = self.tree_cache.adaptive_fp8_state_ratio()
         return pool_stats
 
     def _get_token_info(self, full: SubPoolUsage) -> PoolStats:
@@ -297,7 +305,6 @@ class SchedulerPoolStatsObserver:
             full_available_size=available_size,
             full_evictable_size=evictable_size,
             full_capacity=full.capacity,
-            adaptive_fp8_kv_ratio=self.tree_cache.adaptive_fp8_kv_ratio(),
         )
 
     def _get_hisparse_token_info(self, pool_stats: PoolStats) -> PoolStats:

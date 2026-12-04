@@ -156,7 +156,8 @@ def wait_ready(proc, timeout=1200):
 def test():
     install_hooks()
     failed = []
-    for mod in ("adacache.tests.test_steps12", "adacache.tests.test_step3"):
+    for mod in ("adacache.tests.test_steps12", "adacache.tests.test_step3",
+                "adacache.tests.test_store_edges", "adacache.tests.test_real_tree"):
         r = subprocess.run(["python", "-m", mod], cwd="/fork", capture_output=True, text=True)
         print(f"===== {mod} =====")
         print("\n".join(l for l in (r.stdout + r.stderr).splitlines()
