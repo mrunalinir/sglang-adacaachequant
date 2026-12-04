@@ -13,9 +13,11 @@ adacache/ is not on the path: the cached states use the core state pool.
 Commands (from the fork root):
   modal deploy adacache/modal_deploy.py     # build and deploy
   python adacache/modal_deploy.py           # smoke test the deployed app
-  python adacache/modal_deploy.py bench <load-adaptive-llm-serving dir>
+  python adacache/modal_deploy.py bench <load-adaptive-llm-serving dir> \
+      [--adaptive on,off] [--mem-fraction 0.10] [--rate 16]
       # run its experiments/hicache_sharegpt_4rps.py in the server's container,
-      # unmodified; results go to that repo's experiments/results/
+      # unmodified, once per arm in parallel (one server per arm);
+      # results go to that repo's experiments/results/
 The server scales to zero 10 minutes after the last call.
 """
 import hashlib
@@ -36,11 +38,15 @@ MODEL = "Qwen/Qwen3.5-0.8B"
 REVISION = "2fc06364715b967f1860aea9cf38778875588b17"   # as bf16_serve.py
 PORT = 30000
 FLAGS = ["--revision", REVISION, "--dtype", "bfloat16", "--enable-metrics",
-         "--enable-cache-report", "--enable-adaptive-kv-precision"]
+         "--enable-cache-report"]
 GPU = "A100-80GB"
 # Read once a second during a benchmark; the benchmark's own poller skips these.
+# Pool gauges are stock SGLang, so both arms report them; evictable = cached, unreferenced.
 ADAPTIVE_GAUGES = ("sglang:adaptive_fp8_kv_ratio", "sglang:adaptive_fp8_state_ratio",
-                   "sglang:full_token_usage", "sglang:mamba_usage")
+                   "sglang:full_token_usage", "sglang:mamba_usage",
+                   "sglang:kv_used_tokens", "sglang:kv_evictable_tokens",
+                   "sglang:kv_available_tokens", "sglang:mamba_used_tokens",
+                   "sglang:mamba_evictable_tokens", "sglang:mamba_available_tokens")
 PATH = "/root/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 FORK = Path(__file__).resolve().parent.parent
 
@@ -115,13 +121,24 @@ app = modal.App(APP_NAME, image=image)
 
 
 @app.cls(gpu=GPU, volumes={"/hf": hf, str(RESULTS_DIR): results}, timeout=1800, startup_timeout=1800,
-         scaledown_window=600, max_containers=1)
+         scaledown_window=600, max_containers=2)
 class Server:
+    adaptive: bool = modal.parameter(default=True)
+    # Empty keeps SGLang's own --mem-fraction-static.
+    mem_fraction: str = modal.parameter(default="")
+    # Space-separated extra server flags.
+    extra_args: str = modal.parameter(default="")
+
     @modal.enter()
     def start(self):
         self.log = open("/tmp/server.log", "w")
         cmd = [sys.executable, "-m", "sglang.launch_server", "--model-path", MODEL,
                "--port", str(PORT), "--log-level", "info", *FLAGS]
+        if self.adaptive:
+            cmd.append("--enable-adaptive-kv-precision")
+        if self.mem_fraction:
+            cmd += ["--mem-fraction-static", self.mem_fraction]
+        cmd += self.extra_args.split()
         self.proc = subprocess.Popen(cmd, stdout=self.log, stderr=subprocess.STDOUT)
         while True:
             if self.proc.poll() is not None:
@@ -191,7 +208,8 @@ class Server:
                 client.kill()
             stop.set()
             poller.join()
-            keep = ("Adaptive", "Traceback", "Error", "Prefill batch")
+            keep = ("Adaptive", "Traceback", "Error", "Prefill batch", "max_total_num_tokens",
+                    "Mamba Cache", "max_running_requests")
             lines = Path("/tmp/server.log").read_text().splitlines()
             (out / "server_log.txt").write_text(
                 "\n".join(l for l in lines if any(k in l for k in keep)))
@@ -246,45 +264,63 @@ def smoke():
     print(json.dumps(server.metrics.remote(), indent=1))
 
 
-def bench(repo: str):
-    """Run load-adaptive-llm-serving's ShareGPT replay on the deployed server."""
+def bench(repo: str, arms: list, mem_fraction: str, rate: str, extra_args: str, tag: str):
+    """Run load-adaptive-llm-serving's ShareGPT replay on one deployed server per arm,
+    all arms in parallel."""
     repo = Path(repo).resolve()
     rels = ["experiments/hicache_sharegpt_4rps.py", "experiments/server_metrics.py",
             "data/ShareGPT_subset_256.json"]
     files = {rel: (repo / rel).read_bytes() for rel in rels}
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True,
                             text=True).stdout.strip()
-    server = modal.Cls.from_name(APP_NAME, "Server")()
-    info = server.info.remote()
-    print(f"GPU {info['gpu']}; SGLang branch commit {info['manifest']}; benchmark commit {commit}")
-    run_id = time.strftime("sharegpt256_4rps_adaptive_%Y%m%d_%H%M%S")
-    call = server.run_benchmark.spawn(files, rels[0], [], run_id)
-    try:
-        code = call.get()
-    except Exception as e:  # the outputs are on the volume either way
-        code = f"call failed: {e!r}"
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    mem_tag = f"_mem{mem_fraction}" if mem_fraction else ""
+    runs = {}
+    for arm in arms:
+        server = modal.Cls.from_name(APP_NAME, "Server")(
+            adaptive=arm == "on", mem_fraction=mem_fraction, extra_args=extra_args)
+        run_id = f"sharegpt256_{rate}rps{mem_tag}{tag}_adaptive-{arm}_{stamp}"
+        runs[arm] = (server, run_id, server.run_benchmark.spawn(
+            files, rels[0], ["--request-rate", rate], run_id))
+    for arm, (server, run_id, call) in runs.items():
+        try:
+            code = call.get()
+        except Exception as e:  # the outputs are on the volume either way
+            code = f"call failed: {e!r}"
+        info = server.info.remote()
+        dest = fetch(run_id, repo)
+        meta = {"gpu": info["gpu"], "sglang_branch_commit": info["manifest"],
+                "benchmark_commit": commit, "adaptive": arm, "mem_fraction_static": mem_fraction,
+                "request_rate": rate, "extra_server_args": extra_args, "client_exit": code}
+        (dest / "env.json").write_text(json.dumps(meta, indent=1))
+        print(f"===== adaptive {arm}: GPU {info['gpu']}; exit {code}; saved to {dest}")
+        log = dest / "client.log"
+        print(log.read_text() if log.exists() else "no client log")
+
+
+def fetch(run_id: str, repo: Path) -> Path:
     dest = repo / "experiments" / "results" / run_id
     dest.mkdir(parents=True)
     volume = modal.Volume.from_name("adaptive-bench-results")
     for entry in volume.listdir(run_id):
-        name = Path(entry.path).name
-        with open(dest / name, "wb") as f:
+        with open(dest / Path(entry.path).name, "wb") as f:
             for chunk in volume.read_file(entry.path):
                 f.write(chunk)
-    meta = {"gpu": info["gpu"], "sglang_branch_commit": info["manifest"],
-            "benchmark_commit": commit, "client_exit": code}
-    (dest / "env.json").write_text(json.dumps(meta, indent=1))
-    print((dest / "client.log").read_text() if (dest / "client.log").exists() else "no client log")
-    rows = [json.loads(l) for l in (dest / "adaptive_metrics.jsonl").read_text().splitlines()]
-    peak = {k: max((r.get(k, 0.0) for r in rows), default=0.0)
-            for k in ("adaptive_fp8_kv_ratio", "adaptive_fp8_state_ratio",
-                      "full_token_usage", "mamba_usage")}
-    print("peaks during the run:", json.dumps(peak))
-    print(f"client exit: {code}; saved to {dest}")
+    return dest
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["bench"]:
-        bench(sys.argv[2])
+        import argparse
+
+        ap = argparse.ArgumentParser()
+        ap.add_argument("repo")
+        ap.add_argument("--adaptive", default="on", help="comma list of on/off arms")
+        ap.add_argument("--mem-fraction", default="")
+        ap.add_argument("--rate", default="4")
+        ap.add_argument("--server-args", default="", help="extra server flags, one string")
+        ap.add_argument("--tag", default="", help="appended to the run id")
+        a = ap.parse_args(sys.argv[2:])
+        bench(a.repo, a.adaptive.split(","), a.mem_fraction, a.rate, a.server_args, a.tag)
     else:
         smoke()
