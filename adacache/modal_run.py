@@ -35,6 +35,10 @@ Data: synthetic prompts generated below (no dataset, no split).
   active8: 8 conversations (heavier pressure)
   Configs roomy128 (reference, nothing compressed or evicted), full, adaptive,
   fp8all, int8all.
+--exp step8: the step5 workload with ADACACHE_TIMING=1 (counters): GPU time to
+  compress and to restore, evictions by tier, a bookkeeping check after every
+  store change, and RQ2 by the number of times a conversation's state has been
+  through compression (counted per conversation) instead of by cycle.
   Every cached-state store gets the same 32 pages (= stock int8 bytes):
   roomy    : 64 active slots, no separate store          (reference replies)
   full     : adaptive store, never compresses            (full precision, 8 states fit)
@@ -122,7 +126,9 @@ CONFIGS = {   # name -> (server flags, extra env)
 DEFAULT_CONFIGS = {"step2": "roomy,int8,fp8", "step3": "roomy,full,adaptive,fp8all",
                    "step3b": "roomy,full,adaptive",
                    "step4": "roomy,full,adaptive,fp8all,int8all",
-                   "step5": "roomy128,full,adaptive,fp8all,int8all"}
+                   "step5": "roomy128,full,adaptive,fp8all,int8all",
+                   "step8": "roomy128,full,adaptive,fp8all,int8all"}
+EXP_ENV = {"step8": {"ADACACHE_TIMING": "1"}}   # extra env for every config of an exp
 VARIANTS = {"step2": {"": {}}, "step3": {"": {}},
             "step3b": {"newest": {"order": "newest", "facts": 80},
                        "long": {"order": "oldest", "facts": 320}},
@@ -130,6 +136,7 @@ VARIANTS = {"step2": {"": {}}, "step3": {"": {}},
                       "long_newest": {"order": "newest", "facts": 320}},
             "step5": {"active4": {"convs": 4, "cycles": 8, "facts": 320},
                       "active8": {"convs": 8, "cycles": 8, "facts": 320}}}
+VARIANTS["step8"] = VARIANTS["step5"]
 STEP3_CONVS = 8
 TRACKED = {"A": 80, "B": 160, "C": 320}   # facts per document
 
@@ -280,9 +287,12 @@ def step5_workload(name, out, tail, convs=4, cycles=8, facts=320):
             m = r["meta_info"]
             lp = (m.get("input_token_logprobs") or [])[-len(ref):]
             vals = [e[0] for e in lp if e[0] is not None]
-            full, comp = restores(tail.new())
+            lines = tail.new()
+            full, comp = restores(lines)
+            r_ms, d_ms, d_n = timings(lines)
             src = "compressed" if comp else ("full" if full else ("hit" if m.get("cached_tokens") else "miss"))
             out["turn2"][f"c{c}/k{k}"] = {
+                "restore_ms": round(r_ms, 3), "compress_ms": round(d_ms, 3), "compressed_n": d_n,
                 "conv": c, "cycle": k, "prompt_tokens": m.get("prompt_tokens"),
                 "cached_tokens": m.get("cached_tokens"), "prefill_ms": round(dt * 1000, 2),
                 "restored_from": src, "answer_nll": -sum(vals) / max(1, len(vals)),
@@ -346,6 +356,18 @@ def restores(lines):
     return full, comp
 
 
+def _ms(l):
+    return float(l.split(" in ")[1].split(" ms")[0]) if " in " in l and " ms" in l else 0.0
+
+
+def timings(lines):
+    """Restore ms and compress ms (and states compressed) in these log lines."""
+    rest = sum(_ms(l) for l in lines if "adacache: restore" in l)
+    comp = [l for l in lines if "adacache: compressed" in l]
+    n = sum(int(l.split("compressed ")[1].split()[0]) for l in comp)
+    return rest, sum(_ms(l) for l in comp), n
+
+
 def step2_workload(name, out, tail):
     generate("Warm-up. " + doc(99, 20) + "Summarize:")
     first = {}
@@ -395,7 +417,7 @@ def step3_workload(name, out, tail, order="oldest", facts=80):
 
 
 WORKLOADS = {"step2": step2_workload, "step3": step3_workload, "step3b": step3_workload,
-             "step4": step4_workload, "step5": step5_workload}
+             "step4": step4_workload, "step5": step5_workload, "step8": step5_workload}
 
 
 @app.function(gpu="A100-40GB", volumes={"/hf": hf}, timeout=3600)
@@ -414,6 +436,7 @@ def run_seq(job):
 
 def serve_and_run(exp, name, variant):
     flags, extra_env = CONFIGS[name]
+    extra_env = {**extra_env, **EXP_ENV.get(exp, {})}
     env = {**os.environ, **extra_env}
     logpath = f"/tmp/{name}.log"
     cmd = ["python", "-m", "sglang.launch_server", "--model-path", MODEL,
@@ -439,9 +462,13 @@ def serve_and_run(exp, name, variant):
     out["store"] = next((l for l in ada if "cached-state store" in l), None)
     name = f"{name}/{variant}" if variant else name
     print(f"[{name}] store: {out['store'] or 'none (stock SGLang path)'}")
-    for l in ada:
-        if any(w in l for w in ("level ", "compressed ", "at cap", "adaptive store")):
-            print(f"[{name}]   {l[:160]}")
+    shown = [l for l in ada if any(w in l for w in ("level ", "compressed ", "at cap", "adaptive store"))
+             and "adacache: stats" not in l]
+    for l in shown[:12] + (["..."] if len(shown) > 12 else []):
+        print(f"[{name}]   {l[:160]}")
+    st = [l for l in ada if "adacache: stats" in l]
+    if st:
+        print(f"[{name}]   final {st[-1][:400]}")
     errs = [l for l in lines if "Traceback" in l or "Error" in l]
     if errs:
         print(f"----- {name}: server errors -----\n" + "\n".join(errs[-20:]))
@@ -456,14 +483,15 @@ def main(mode: str = "run", exp: str = "step2", configs: str = ""):
         return
     names = (configs or DEFAULT_CONFIGS[exp]).split(",")
     results = {}
-    if exp in ("step4", "step5"):
+    if exp in ("step4", "step5", "step8"):
         outs = [r for batch in run_seq.map([(exp, names, v) for v in VARIANTS[exp]]) for r in batch]
     else:
         outs = list(run.map([(exp, n, v) for v in VARIANTS[exp] for n in names]))
     for r in outs:
         results[f"{r['config']}/{r['variant']}" if r["variant"] else r["config"]] = r
-    if exp in ("step4", "step5"):
-        (step4_summary if exp == "step4" else step5_summary)(results, names)
+    if exp in ("step4", "step5", "step8"):
+        {"step4": step4_summary, "step5": step5_summary,
+         "step8": step8_summary}[exp](results, names)
         save(exp, results)
         return
     for v in VARIANTS[exp]:
@@ -500,9 +528,9 @@ def save(exp, results):
     print(f"\nsaved {path}")
 
 
-def step5_summary(results, names):
+def step5_summary(results, names, variants=None):
     ref_name = names[0]
-    for v, spec in VARIANTS["step5"].items():
+    for v, spec in (variants or VARIANTS["step5"]).items():
         ref = results[f"{ref_name}/{v}"]["turn2"]
         K = spec["cycles"]
         print(f"\n===== variant {v}: {spec} (all configs on one GPU, reference {ref_name}) =====")
@@ -531,6 +559,72 @@ def step5_summary(results, names):
             pf = sorted(t["prefill_ms"] for t in t2)
             ok = all(t["ids_ok"] for t in t2)
             print(f" {n:8} {cnt}  median prefill {pf[len(pf) // 2]} ms  ids_ok {ok}")
+
+
+ALWAYS_COMPRESSED = ("fp8all", "int8all", "fp8", "int8")   # stock store path: every hit is compressed
+
+
+def roundings(name, t2):
+    """Per turn: how many times this conversation's state has been through
+    compression so far (restored from a compressed copy). A recompute (miss)
+    starts the conversation over from exact tokens, so it resets to 0."""
+    rounds, out = {}, {}
+    for key in sorted(t2, key=lambda k: (t2[k]["cycle"], t2[k]["conv"])):
+        t = t2[key]
+        c = t["conv"]
+        src = t["restored_from"]
+        if src == "miss":
+            rounds[c] = 0
+        elif src == "compressed" or (src == "hit" and name in ALWAYS_COMPRESSED):
+            rounds[c] = rounds.get(c, 0) + 1
+        out[key] = rounds.get(c, 0)
+    return out
+
+
+def last_stats(r):
+    for l in reversed(r.get("adacache_log", [])):
+        if "adacache: stats " in l:
+            return json.loads(l.split("adacache: stats ", 1)[1].split(" | ")[0])
+    return None
+
+
+def step8_summary(results, names):
+    step5_summary(results, names, variants=VARIANTS["step8"])
+    ref_name = names[0]
+    for v in VARIANTS["step8"]:
+        ref = results[f"{ref_name}/{v}"]["turn2"]
+        print(f"\n===== variant {v}: counters =====")
+        print("\n RQ2 by times through compression: mean |dNLL| (count)")
+        rows = {}
+        for n in names:
+            t2 = results[f"{n}/{v}"]["turn2"]
+            rk = roundings(n, t2)
+            by = {}
+            for key, t in t2.items():
+                by.setdefault(rk[key], []).append(abs(t["answer_nll"] - ref[key]["answer_nll"]))
+            rows[n] = by
+        mx = max(k for by in rows.values() for k in by)
+        print(" config   " + "".join(f"     r{k:<6}" for k in range(mx + 1)))
+        for n, by in rows.items():
+            cells = [f" {sum(by[k]) / len(by[k]):.5f}({len(by[k]):>2})" if k in by else " " * 12
+                     for k in range(mx + 1)]
+            print(f" {n:8} " + "".join(cells))
+        print("\n GPU time and evictions (adaptive store, ADACACHE_TIMING=1)")
+        for n in names:
+            r = results[f"{n}/{v}"]
+            st = last_stats(r)
+            if not st:
+                continue
+            rf = st.get("restore_ms_full", 0) / max(1, st.get("restore_events_full", 0))
+            rc = st.get("restore_ms_compressed", 0) / max(1, st.get("restore_events_compressed", 0))
+            dc = st.get("demote_ms", 0) / max(1, st.get("demoted", 0))
+            seen = sum(1 for t in r["turn2"].values() if t["restored_from"] in ("full", "compressed"))
+            ok = "OK" if seen == st.get("restores") else f"MISMATCH (client {seen})"
+            print(f" {n:8} restore full {rf:.2f} ms x{st.get('restore_events_full', 0)}, "
+                  f"restore compressed {rc:.2f} ms x{st.get('restore_events_compressed', 0)}, "
+                  f"compress {dc:.2f} ms/state x{st.get('demoted', 0)}, "
+                  f"evicted full {st.get('released_hi', 0)} / compressed {st.get('released_lo', 0)}, "
+                  f"stored {st.get('stored', 0)}, restores {st.get('restores', 0)} [{ok}]")
 
 
 def step4_summary(results, names):

@@ -13,6 +13,9 @@ SGLang's own argument parser is untouched, and the server reads these at start.
                                            "none" = never compress (full-precision baseline)
   ADACACHE_HIGH_WATERMARK  0.90            store usage that raises the level
   ADACACHE_LOW_WATERMARK   0.80            store usage that lowers it again
+  ADACACHE_TIMING          0 | 1           Step 8: time compress / restore on the GPU
+                                           (adds a GPU sync per restore) and check the
+                                           store's page bookkeeping after every change
 
 Unset variables keep the defaults, which reproduce stock SGLang exactly.
 """
@@ -33,6 +36,7 @@ class AdaCacheConfig:
     levels: Tuple[float, ...] = (0.25, 0.5, 0.75)
     high_watermark: float = 0.90
     low_watermark: float = 0.80
+    timing: bool = False
 
 
 def _bool(s: str) -> bool:
@@ -64,7 +68,8 @@ def from_env(env: Optional[Mapping[str, str]] = None) -> AdaCacheConfig:
     lo = float(env.get("ADACACHE_LOW_WATERMARK", d.low_watermark))
     if not 0.0 < lo < hi <= 1.0:
         raise ValueError(f"need 0 < LOW_WATERMARK < HIGH_WATERMARK <= 1, got {lo}, {hi}")
-    return AdaCacheConfig(fmt, adaptive, levels, hi, lo)
+    timing = _bool(env.get("ADACACHE_TIMING", "0"))
+    return AdaCacheConfig(fmt, adaptive, levels, hi, lo, timing)
 
 
 _CFG: Optional[AdaCacheConfig] = None
