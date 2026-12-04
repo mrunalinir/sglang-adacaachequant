@@ -23,7 +23,9 @@ Policy (all decided on the scheduler's own thread, at cache-store time):
   * a compressed state is decompressed on a cache hit (the user comes back);
     the tree's copy stays compressed, the running request gets full precision
 """
+import json
 import logging
+import time
 from collections import Counter
 
 import torch
@@ -62,6 +64,7 @@ def make_tiered_store_class(base, cfg):
             self.levels = cfg.levels
             self.cap = cfg.levels[-1] if cfg.levels else 0.0
             self.high, self.low = cfg.high_watermark, cfg.low_watermark
+            self.timing = cfg.timing
             self.stats = Counter()
             self._reset()
             logger.warning(
@@ -118,18 +121,46 @@ def make_tiered_store_class(base, cfg):
             victims = sorted((s for s, t in self.tier.items() if t == HI),
                              key=lambda s: self.last_used[s])
             n = 0
+            t0 = None
             for s in victims:
                 if lo + n >= self.target() * total - 1e-9:
                     break
                 if n == 0:
                     self._sync()   # no queued GPU read of these pages may still be pending
+                    t0 = time.perf_counter()
                 self._demote(s)
                 n += 1
             if n:
                 self._sync()       # freed pages are fully rewritten before anyone reuses them
-            if n:
+                ms = (time.perf_counter() - t0) * 1000
                 self.stats["demoted"] += n
-                logger.warning(f"adacache: compressed {n} oldest state(s) | {self.summary()}")
+                self.stats["demote_ms"] += ms
+                logger.warning(f"adacache: compressed {n} oldest state(s) in {ms:.2f} ms | {self.summary()}")
+                self._after_change()
+
+        def stats_json(self):
+            st = {k: (round(v, 3) if isinstance(v, float) else v) for k, v in self.stats.items()}
+            hi, lo = self.counts()
+            st.update(level=self.level, states_full=hi, states_compressed=lo,
+                      pages_used=self.num_pages - len(self.free_pages), pages=self.num_pages)
+            return json.dumps(st, sort_keys=True)
+
+        def check(self):
+            """Page bookkeeping must always add up."""
+            used = [p for ps in self.pages.values() for p in ps]
+            assert len(used) == len(set(used)), "a page is owned twice"
+            assert not set(used) & set(self.free_pages), "a page is both used and free"
+            assert len(used) + len(self.free_pages) == self.num_pages, "pages lost"
+            for s, t in self.tier.items():
+                want = 1 if t == LO else self.pages_hi
+                assert len(self.pages[s]) == want, (s, t, len(self.pages[s]))
+            assert self.stats["restored_full"] + self.stats["restored_compressed"] == self.stats["restores"]
+            assert self.stats["demoted"] <= self.stats["stored"]
+
+        def _after_change(self):
+            if self.timing:
+                self.check()
+                logger.warning(f"adacache: stats {self.stats_json()}")
 
         def _sync(self):
             # SGLang's overlap scheduler queues GPU work on more than one stream;
@@ -166,6 +197,7 @@ def make_tiered_store_class(base, cfg):
                 self._demote_to_target()
             if len(self.free_pages) < need:
                 self.stats["refused"] += 1
+                self._after_change()
                 logger.warning(f"adacache: at cap, asking SGLang to evict | {self.summary()}")
                 return False
             return True
@@ -183,7 +215,7 @@ def make_tiered_store_class(base, cfg):
             for s in slots.reshape(-1).tolist():
                 if s in self.pages:
                     self.free_pages.extend(self.pages.pop(s))
-                    self.tier.pop(s)
+                    self.stats["released_" + self.tier.pop(s)] += 1
                     self.last_used.pop(s, None)
 
         def clear(self):
@@ -214,6 +246,9 @@ def make_tiered_store_class(base, cfg):
             slots = slots.reshape(-1)
             out = []
             n_hi = n_lo = 0
+            if self.timing:
+                self._sync()
+                t0 = time.perf_counter()
             for s in slots.tolist():
                 if self.tier.get(s) == LO:
                     p = self.pages[s][0]
@@ -224,10 +259,20 @@ def make_tiered_store_class(base, cfg):
                     out.append(self._read_hi(self.pages[s]).to(out_dtype))
                     n_hi += 1
                 self._touch(s)
+            res = torch.stack(out, dim=1)
             self.stats["restored_full"] += n_hi
             self.stats["restored_compressed"] += n_lo
-            logger.warning(f"adacache: restore full={n_hi} compressed={n_lo} | {self.summary()}")
-            return torch.stack(out, dim=1)
+            self.stats["restores"] += n_hi + n_lo
+            took = ""
+            if self.timing:
+                self._sync()
+                ms = (time.perf_counter() - t0) * 1000
+                self.stats["restore_ms_full" if n_lo == 0 else "restore_ms_compressed"] += ms
+                self.stats["restore_events_full" if n_lo == 0 else "restore_events_compressed"] += 1
+                took = f" in {ms:.2f} ms"
+            logger.warning(f"adacache: restore full={n_hi} compressed={n_lo}{took} | {self.summary()}")
+            self._after_change()
+            return res
 
         def mem_usage_bytes(self):
             return (self.arena.numel() * self.arena.element_size()

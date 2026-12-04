@@ -201,6 +201,35 @@ def test_eviction_retry_hook_installed():
     assert "_adacache_attach(self)" in pool_src
 
 
+def test_step8_counters_and_checks():
+    import json
+    sim = Sim(_store(ADACACHE_TIMING="1"))
+    assert sim.st.timing
+    for i in range(40):
+        s = sim.put(i)
+        if i % 3 == 0:
+            sim.get(s)
+        sim.st.check()
+    for s in list(sim.data)[:5]:
+        sim.get(s)
+    sim.st.check()
+    st = json.loads(sim.st.stats_json())
+    assert st["restores"] == st["restored_full"] + st["restored_compressed"] > 0
+    assert st["restore_events_full"] + st.get("restore_events_compressed", 0) == st["restores"]
+    assert st["demote_ms"] >= 0 and st["demoted"] <= st["stored"]
+    assert st["released_lo"] + st.get("released_hi", 0) == sim.st.stats["refused"]
+    # a compressed state can be restored many times: restores may exceed compressions
+    s = next(s for s, t in sim.st.tier.items() if t == LO)
+    for _ in range(3):
+        sim.get(s)
+    assert sim.st.tier[s] == LO
+    print(f"  stats {st}")
+
+
+def test_timing_off_by_default():
+    assert not _store().timing
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

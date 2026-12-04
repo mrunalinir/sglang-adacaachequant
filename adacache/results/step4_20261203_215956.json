@@ -1,0 +1,1027 @@
+{
+  "roomy/long_oldest": {
+    "exp": "step4",
+    "config": "roomy",
+    "variant": "long_oldest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "64"
+    ],
+    "env": {},
+    "turn2": {
+      "c1": {
+        "prompt_tokens": 8768,
+        "cached_tokens": 8704,
+        "prefill_ms": 459.24,
+        "restored_from": "hit",
+        "answer_nll": 0.8310519498036228,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c2": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 40.51,
+        "restored_from": "hit",
+        "answer_nll": 0.7964283469100337,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c3": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 40.98,
+        "restored_from": "hit",
+        "answer_nll": 0.7324748378014192,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c4": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 41.76,
+        "restored_from": "hit",
+        "answer_nll": 0.740105114105063,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c5": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 43.46,
+        "restored_from": "hit",
+        "answer_nll": 0.7821797361966067,
+        "answer_tokens": 15,
+        "ids_ok": true
+      },
+      "c6": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 45.15,
+        "restored_from": "hit",
+        "answer_nll": 0.8265656343128285,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c7": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 46.29,
+        "restored_from": "hit",
+        "answer_nll": 0.804030779579989,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c8": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 41.51,
+        "restored_from": "hit",
+        "answer_nll": 0.7525191362783517,
+        "answer_tokens": 16,
+        "ids_ok": true
+      }
+    },
+    "after_park": [],
+    "adacache_log": [],
+    "store": null
+  },
+  "full/long_oldest": {
+    "exp": "step4",
+    "config": "full",
+    "variant": "long_oldest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_ADAPTIVE": "1",
+      "ADACACHE_LEVELS": "none"
+    },
+    "turn2": {
+      "c1": {
+        "prompt_tokens": 8768,
+        "cached_tokens": 8704,
+        "prefill_ms": 72.28,
+        "restored_from": "full",
+        "answer_nll": 0.8310519498036228,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c2": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 0,
+        "prefill_ms": 131.88,
+        "restored_from": "miss",
+        "answer_nll": 0.7931702688038058,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c3": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 0,
+        "prefill_ms": 131.65,
+        "restored_from": "miss",
+        "answer_nll": 0.7297629434224291,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c4": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 0,
+        "prefill_ms": 133.28,
+        "restored_from": "miss",
+        "answer_nll": 0.7398006909061223,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c5": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 0,
+        "prefill_ms": 133.58,
+        "restored_from": "miss",
+        "answer_nll": 0.7844559584492041,
+        "answer_tokens": 15,
+        "ids_ok": true
+      },
+      "c6": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 0,
+        "prefill_ms": 133.66,
+        "restored_from": "miss",
+        "answer_nll": 0.822260970870957,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c7": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 0,
+        "prefill_ms": 132.9,
+        "restored_from": "miss",
+        "answer_nll": 0.8164428087256965,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c8": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 0,
+        "prefill_ms": 132.74,
+        "restored_from": "miss",
+        "answer_nll": 0.7571064589928937,
+        "answer_tokens": 16,
+        "ids_ok": true
+      }
+    },
+    "after_park": [
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32"
+    ],
+    "adacache_log": [
+      "adacache config: AdaCacheConfig(ckpt_format='int8', adaptive=True, levels=(), high_watermark=0.9, low_watermark=0.8)",
+      "adacache: cached-state store = adaptive, never compresses (full-precision baseline) (TieredCheckpointStore)",
+      "adacache: adaptive store, 32 pages of 4.5 MiB, full-precision state = 4 pages (torch.float32), compressed = 1 page (never used); levels (), watermarks 0.8/0.9",
+      "adacache: checkpoint pool alloc/free routed through the adaptive store",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: restore full=1 compressed=0 | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32"
+    ],
+    "store": "adacache: cached-state store = adaptive, never compresses (full-precision baseline) (TieredCheckpointStore)"
+  },
+  "adaptive/long_oldest": {
+    "exp": "step4",
+    "config": "adaptive",
+    "variant": "long_oldest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_ADAPTIVE": "1",
+      "ADACACHE_CKPT_FORMAT": "fp8"
+    },
+    "turn2": {
+      "c1": {
+        "prompt_tokens": 8768,
+        "cached_tokens": 8704,
+        "prefill_ms": 66.52,
+        "restored_from": "compressed",
+        "answer_nll": 0.8349284206015,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c2": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 41.19,
+        "restored_from": "compressed",
+        "answer_nll": 0.7947920104779769,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c3": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.06,
+        "restored_from": "compressed",
+        "answer_nll": 0.734184835263477,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c4": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.12,
+        "restored_from": "compressed",
+        "answer_nll": 0.7433290580738685,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c5": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.18,
+        "restored_from": "compressed",
+        "answer_nll": 0.7816267517143084,
+        "answer_tokens": 15,
+        "ids_ok": true
+      },
+      "c6": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.04,
+        "restored_from": "compressed",
+        "answer_nll": 0.8227092810093382,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c7": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 38.09,
+        "restored_from": "compressed",
+        "answer_nll": 0.8202013922618789,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c8": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.93,
+        "restored_from": "compressed",
+        "answer_nll": 0.7591092693537576,
+        "answer_tokens": 16,
+        "ids_ok": true
+      }
+    },
+    "after_park": [
+      "adacache: level 0 -> 1 (usage 1.00 >= 0.9) | level 1 (25%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: compressed 2 oldest state(s) | level 1 (25%) | states full 6 compressed 2 | pages 26/32",
+      "adacache: level 1 -> 2 (usage 0.94 >= 0.9) | level 2 (50%) | states full 7 compressed 2 | pages 30/32",
+      "adacache: compressed 3 oldest state(s) | level 2 (50%) | states full 4 compressed 5 | pages 21/32"
+    ],
+    "adacache_log": [
+      "adacache config: AdaCacheConfig(ckpt_format='fp8', adaptive=True, levels=(0.25, 0.5, 0.75), high_watermark=0.9, low_watermark=0.8)",
+      "adacache: cached-state store = adaptive, compressed format fp8 (TieredCheckpointStore)",
+      "adacache: adaptive store, 32 pages of 4.5 MiB, full-precision state = 4 pages (torch.float32), compressed = 1 page (fp8); levels (0.25, 0.5, 0.75), watermarks 0.8/0.9",
+      "adacache: checkpoint pool alloc/free routed through the adaptive store",
+      "adacache: level 0 -> 1 (usage 1.00 >= 0.9) | level 1 (25%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: compressed 2 oldest state(s) | level 1 (25%) | states full 6 compressed 2 | pages 26/32",
+      "adacache: level 1 -> 2 (usage 0.94 >= 0.9) | level 2 (50%) | states full 7 compressed 2 | pages 30/32",
+      "adacache: compressed 3 oldest state(s) | level 2 (50%) | states full 4 compressed 5 | pages 21/32",
+      "adacache: restore full=0 compressed=1 | level 2 (50%) | states full 5 compressed 5 | pages 25/32",
+      "adacache: restore full=0 compressed=1 | level 2 (50%) | states full 6 compressed 5 | pages 29/32",
+      "adacache: level 2 -> 3 (usage 0.91 >= 0.9) | level 3 (75%) | states full 6 compressed 5 | pages 29/32",
+      "adacache: compressed 4 oldest state(s) | level 3 (75%) | states full 2 compressed 9 | pages 17/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 3 compressed 9 | pages 21/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 9 | pages 25/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 3 compressed 10 | pages 22/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 10 | pages 26/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 3 compressed 11 | pages 23/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 11 | pages 27/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 3 compressed 12 | pages 24/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 12 | pages 28/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 5 compressed 12 | pages 32/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 4 compressed 13 | pages 29/32",
+      "adacache: at cap, asking SGLang to evict | level 3 (75%) | states full 4 compressed 13 | pages 29/32"
+    ],
+    "store": "adacache: cached-state store = adaptive, compressed format fp8 (TieredCheckpointStore)"
+  },
+  "fp8all/long_oldest": {
+    "exp": "step4",
+    "config": "fp8all",
+    "variant": "long_oldest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_CKPT_FORMAT": "fp8"
+    },
+    "turn2": {
+      "c1": {
+        "prompt_tokens": 8768,
+        "cached_tokens": 8704,
+        "prefill_ms": 72.51,
+        "restored_from": "hit",
+        "answer_nll": 0.8349284206015,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c2": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.47,
+        "restored_from": "hit",
+        "answer_nll": 0.7947920104779769,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c3": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 40.05,
+        "restored_from": "hit",
+        "answer_nll": 0.734184835263477,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c4": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.73,
+        "restored_from": "hit",
+        "answer_nll": 0.7433290580738685,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c5": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 38.87,
+        "restored_from": "hit",
+        "answer_nll": 0.7816267517143084,
+        "answer_tokens": 15,
+        "ids_ok": true
+      },
+      "c6": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 38.81,
+        "restored_from": "hit",
+        "answer_nll": 0.8227092810093382,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c7": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.02,
+        "restored_from": "hit",
+        "answer_nll": 0.8202013922618789,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c8": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 41.36,
+        "restored_from": "hit",
+        "answer_nll": 0.7591092693537576,
+        "answer_tokens": 16,
+        "ids_ok": true
+      }
+    },
+    "after_park": [],
+    "adacache_log": [
+      "adacache config: AdaCacheConfig(ckpt_format='fp8', adaptive=False, levels=(0.25, 0.5, 0.75), high_watermark=0.9, low_watermark=0.8)",
+      "adacache: cached-state store = fp8 (Fp8CheckpointStore)"
+    ],
+    "store": "adacache: cached-state store = fp8 (Fp8CheckpointStore)"
+  },
+  "int8all/long_oldest": {
+    "exp": "step4",
+    "config": "int8all",
+    "variant": "long_oldest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_CKPT_FORMAT": "int8"
+    },
+    "turn2": {
+      "c1": {
+        "prompt_tokens": 8768,
+        "cached_tokens": 8704,
+        "prefill_ms": 70.72,
+        "restored_from": "hit",
+        "answer_nll": 0.8285779752031885,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c2": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 40.8,
+        "restored_from": "hit",
+        "answer_nll": 0.8097916656515736,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c3": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 40.15,
+        "restored_from": "hit",
+        "answer_nll": 0.7225465729788993,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c4": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 37.94,
+        "restored_from": "hit",
+        "answer_nll": 0.7276578272576444,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c5": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 38.25,
+        "restored_from": "hit",
+        "answer_nll": 0.7799689122233152,
+        "answer_tokens": 15,
+        "ids_ok": true
+      },
+      "c6": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 38.62,
+        "restored_from": "hit",
+        "answer_nll": 0.8164529542646051,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c7": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 38.47,
+        "restored_from": "hit",
+        "answer_nll": 0.8078515358101868,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c8": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 38.3,
+        "restored_from": "hit",
+        "answer_nll": 0.7459582837991547,
+        "answer_tokens": 16,
+        "ids_ok": true
+      }
+    },
+    "after_park": [],
+    "adacache_log": [
+      "adacache config: AdaCacheConfig(ckpt_format='int8', adaptive=False, levels=(0.25, 0.5, 0.75), high_watermark=0.9, low_watermark=0.8)",
+      "adacache: cached-state store = int8 (Int8CheckpointStore)"
+    ],
+    "store": "adacache: cached-state store = int8 (Int8CheckpointStore)"
+  },
+  "roomy/long_newest": {
+    "exp": "step4",
+    "config": "roomy",
+    "variant": "long_newest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "64"
+    ],
+    "env": {},
+    "turn2": {
+      "c8": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 279.86,
+        "restored_from": "hit",
+        "answer_nll": 0.7525191362783517,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c7": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 37.39,
+        "restored_from": "hit",
+        "answer_nll": 0.804030779579989,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c6": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 36.84,
+        "restored_from": "hit",
+        "answer_nll": 0.8265656343128285,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c5": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.18,
+        "restored_from": "hit",
+        "answer_nll": 0.7821797361966067,
+        "answer_tokens": 15,
+        "ids_ok": true
+      },
+      "c4": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 37.36,
+        "restored_from": "hit",
+        "answer_nll": 0.740105114105063,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c3": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 38.91,
+        "restored_from": "hit",
+        "answer_nll": 0.7324748378014192,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c2": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 36.45,
+        "restored_from": "hit",
+        "answer_nll": 0.7964283469100337,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c1": {
+        "prompt_tokens": 8768,
+        "cached_tokens": 8704,
+        "prefill_ms": 186.99,
+        "restored_from": "hit",
+        "answer_nll": 0.8310519498036228,
+        "answer_tokens": 16,
+        "ids_ok": true
+      }
+    },
+    "after_park": [],
+    "adacache_log": [],
+    "store": null
+  },
+  "full/long_newest": {
+    "exp": "step4",
+    "config": "full",
+    "variant": "long_newest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_ADAPTIVE": "1",
+      "ADACACHE_LEVELS": "none"
+    },
+    "turn2": {
+      "c8": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 68.74,
+        "restored_from": "full",
+        "answer_nll": 0.7525191362783517,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c7": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 36.76,
+        "restored_from": "full",
+        "answer_nll": 0.804030779579989,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c6": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.75,
+        "restored_from": "full",
+        "answer_nll": 0.8265656343128285,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c5": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 36.06,
+        "restored_from": "full",
+        "answer_nll": 0.7821797361966067,
+        "answer_tokens": 15,
+        "ids_ok": true
+      },
+      "c4": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 0,
+        "prefill_ms": 148.71,
+        "restored_from": "miss",
+        "answer_nll": 0.7398006909061223,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c3": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 0,
+        "prefill_ms": 131.52,
+        "restored_from": "miss",
+        "answer_nll": 0.7297629434224291,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c2": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 0,
+        "prefill_ms": 131.38,
+        "restored_from": "miss",
+        "answer_nll": 0.7931702688038058,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c1": {
+        "prompt_tokens": 8768,
+        "cached_tokens": 0,
+        "prefill_ms": 129.14,
+        "restored_from": "miss",
+        "answer_nll": 0.8339841747620085,
+        "answer_tokens": 16,
+        "ids_ok": true
+      }
+    },
+    "after_park": [
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32"
+    ],
+    "adacache_log": [
+      "adacache config: AdaCacheConfig(ckpt_format='int8', adaptive=True, levels=(), high_watermark=0.9, low_watermark=0.8)",
+      "adacache: cached-state store = adaptive, never compresses (full-precision baseline) (TieredCheckpointStore)",
+      "adacache: adaptive store, 32 pages of 4.5 MiB, full-precision state = 4 pages (torch.float32), compressed = 1 page (never used); levels (), watermarks 0.8/0.9",
+      "adacache: checkpoint pool alloc/free routed through the adaptive store",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: restore full=1 compressed=0 | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: restore full=1 compressed=0 | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: restore full=1 compressed=0 | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: restore full=1 compressed=0 | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: at cap, asking SGLang to evict | level 0 (0%) | states full 8 compressed 0 | pages 32/32"
+    ],
+    "store": "adacache: cached-state store = adaptive, never compresses (full-precision baseline) (TieredCheckpointStore)"
+  },
+  "adaptive/long_newest": {
+    "exp": "step4",
+    "config": "adaptive",
+    "variant": "long_newest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_ADAPTIVE": "1",
+      "ADACACHE_CKPT_FORMAT": "fp8"
+    },
+    "turn2": {
+      "c8": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 58.13,
+        "restored_from": "full",
+        "answer_nll": 0.7525191362783517,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c7": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 38.15,
+        "restored_from": "full",
+        "answer_nll": 0.804030779579989,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c6": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 37.72,
+        "restored_from": "compressed",
+        "answer_nll": 0.8227092810093382,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c5": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 36.93,
+        "restored_from": "compressed",
+        "answer_nll": 0.7816267517143084,
+        "answer_tokens": 15,
+        "ids_ok": true
+      },
+      "c4": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 38.07,
+        "restored_from": "compressed",
+        "answer_nll": 0.7433290580738685,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c3": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 33.67,
+        "restored_from": "compressed",
+        "answer_nll": 0.734184835263477,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c2": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 32.85,
+        "restored_from": "compressed",
+        "answer_nll": 0.7947920104779769,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c1": {
+        "prompt_tokens": 8768,
+        "cached_tokens": 8704,
+        "prefill_ms": 37.76,
+        "restored_from": "compressed",
+        "answer_nll": 0.8349284206015,
+        "answer_tokens": 16,
+        "ids_ok": true
+      }
+    },
+    "after_park": [
+      "adacache: level 0 -> 1 (usage 1.00 >= 0.9) | level 1 (25%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: compressed 2 oldest state(s) | level 1 (25%) | states full 6 compressed 2 | pages 26/32",
+      "adacache: level 1 -> 2 (usage 0.94 >= 0.9) | level 2 (50%) | states full 7 compressed 2 | pages 30/32",
+      "adacache: compressed 3 oldest state(s) | level 2 (50%) | states full 4 compressed 5 | pages 21/32"
+    ],
+    "adacache_log": [
+      "adacache config: AdaCacheConfig(ckpt_format='fp8', adaptive=True, levels=(0.25, 0.5, 0.75), high_watermark=0.9, low_watermark=0.8)",
+      "adacache: cached-state store = adaptive, compressed format fp8 (TieredCheckpointStore)",
+      "adacache: adaptive store, 32 pages of 4.5 MiB, full-precision state = 4 pages (torch.float32), compressed = 1 page (fp8); levels (0.25, 0.5, 0.75), watermarks 0.8/0.9",
+      "adacache: checkpoint pool alloc/free routed through the adaptive store",
+      "adacache: level 0 -> 1 (usage 1.00 >= 0.9) | level 1 (25%) | states full 8 compressed 0 | pages 32/32",
+      "adacache: compressed 2 oldest state(s) | level 1 (25%) | states full 6 compressed 2 | pages 26/32",
+      "adacache: level 1 -> 2 (usage 0.94 >= 0.9) | level 2 (50%) | states full 7 compressed 2 | pages 30/32",
+      "adacache: compressed 3 oldest state(s) | level 2 (50%) | states full 4 compressed 5 | pages 21/32",
+      "adacache: restore full=1 compressed=0 | level 2 (50%) | states full 5 compressed 5 | pages 25/32",
+      "adacache: restore full=1 compressed=0 | level 2 (50%) | states full 6 compressed 5 | pages 29/32",
+      "adacache: level 2 -> 3 (usage 0.91 >= 0.9) | level 3 (75%) | states full 6 compressed 5 | pages 29/32",
+      "adacache: compressed 4 oldest state(s) | level 3 (75%) | states full 2 compressed 9 | pages 17/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 3 compressed 9 | pages 21/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 9 | pages 25/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 3 compressed 10 | pages 22/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 10 | pages 26/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 3 compressed 11 | pages 23/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 11 | pages 27/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 3 compressed 12 | pages 24/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 4 compressed 12 | pages 28/32",
+      "adacache: restore full=0 compressed=1 | level 3 (75%) | states full 5 compressed 12 | pages 32/32",
+      "adacache: compressed 1 oldest state(s) | level 3 (75%) | states full 4 compressed 13 | pages 29/32",
+      "adacache: at cap, asking SGLang to evict | level 3 (75%) | states full 4 compressed 13 | pages 29/32"
+    ],
+    "store": "adacache: cached-state store = adaptive, compressed format fp8 (TieredCheckpointStore)"
+  },
+  "fp8all/long_newest": {
+    "exp": "step4",
+    "config": "fp8all",
+    "variant": "long_newest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_CKPT_FORMAT": "fp8"
+    },
+    "turn2": {
+      "c8": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 83.71,
+        "restored_from": "hit",
+        "answer_nll": 0.7591092693537576,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c7": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 36.92,
+        "restored_from": "hit",
+        "answer_nll": 0.8202013922618789,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c6": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 35.61,
+        "restored_from": "hit",
+        "answer_nll": 0.8227092810093382,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c5": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 36.68,
+        "restored_from": "hit",
+        "answer_nll": 0.7816267517143084,
+        "answer_tokens": 15,
+        "ids_ok": true
+      },
+      "c4": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 40.32,
+        "restored_from": "hit",
+        "answer_nll": 0.7433290580738685,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c3": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 36.36,
+        "restored_from": "hit",
+        "answer_nll": 0.734184835263477,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c2": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 35.37,
+        "restored_from": "hit",
+        "answer_nll": 0.7947920104779769,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c1": {
+        "prompt_tokens": 8768,
+        "cached_tokens": 8704,
+        "prefill_ms": 41.2,
+        "restored_from": "hit",
+        "answer_nll": 0.8349284206015,
+        "answer_tokens": 16,
+        "ids_ok": true
+      }
+    },
+    "after_park": [],
+    "adacache_log": [
+      "adacache config: AdaCacheConfig(ckpt_format='fp8', adaptive=False, levels=(0.25, 0.5, 0.75), high_watermark=0.9, low_watermark=0.8)",
+      "adacache: cached-state store = fp8 (Fp8CheckpointStore)"
+    ],
+    "store": "adacache: cached-state store = fp8 (Fp8CheckpointStore)"
+  },
+  "int8all/long_newest": {
+    "exp": "step4",
+    "config": "int8all",
+    "variant": "long_newest",
+    "flags": [
+      "--max-mamba-cache-size",
+      "8",
+      "--enable-int8-mamba-checkpoint",
+      "--int8-mamba-ckpt-size",
+      "32"
+    ],
+    "env": {
+      "ADACACHE_CKPT_FORMAT": "int8"
+    },
+    "turn2": {
+      "c8": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 66.58,
+        "restored_from": "hit",
+        "answer_nll": 0.7459582837991547,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c7": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 38.43,
+        "restored_from": "hit",
+        "answer_nll": 0.8078515358101868,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c6": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 33.98,
+        "restored_from": "hit",
+        "answer_nll": 0.8164529542646051,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c5": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.02,
+        "restored_from": "hit",
+        "answer_nll": 0.7799689122233152,
+        "answer_tokens": 15,
+        "ids_ok": true
+      },
+      "c4": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 38.41,
+        "restored_from": "hit",
+        "answer_nll": 0.7276578272576444,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c3": {
+        "prompt_tokens": 8770,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.57,
+        "restored_from": "hit",
+        "answer_nll": 0.7225465729788993,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c2": {
+        "prompt_tokens": 8769,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.36,
+        "restored_from": "hit",
+        "answer_nll": 0.8097916656515736,
+        "answer_tokens": 16,
+        "ids_ok": true
+      },
+      "c1": {
+        "prompt_tokens": 8768,
+        "cached_tokens": 8704,
+        "prefill_ms": 39.66,
+        "restored_from": "hit",
+        "answer_nll": 0.8285779752031885,
+        "answer_tokens": 16,
+        "ids_ok": true
+      }
+    },
+    "after_park": [],
+    "adacache_log": [
+      "adacache config: AdaCacheConfig(ckpt_format='int8', adaptive=False, levels=(0.25, 0.5, 0.75), high_watermark=0.9, low_watermark=0.8)",
+      "adacache: cached-state store = int8 (Int8CheckpointStore)"
+    ],
+    "store": "adacache: cached-state store = int8 (Int8CheckpointStore)"
+  }
+}

@@ -15,7 +15,7 @@ Load-adaptive precision for the conversation states SGLang keeps in its cache
 | `tests/test_step3.py` | CPU tests for Step 3 |
 | `tests/test_store_edges.py` | CPU tests of settings, fp8 math, hooks and store edge cases; known bugs are marked `@known_bug` |
 | `tests/test_real_tree.py` | CPU tests of the stores under SGLang's own radix tree |
-| `modal_run.py` | Modal runner: `--mode test` (CPU), `--exp step2`, `--exp step3` |
+| `modal_run.py` | Modal runner: `--mode test` (CPU), `--exp step2`, `step3`, `step3b`, `step4` (all configs on one GPU, graded answer log-prob), `step5` (repeated park cycles, RQ2), `step8` (step5 + GPU timings, evictions by tier, bookkeeping checks, RQ2 by compression count) |
 | `step0_modal.py` | Step 0 / 0b runner (stock SGLang, kept for reproducibility) |
 | `results/` | JSON output of every run |
 
@@ -26,6 +26,7 @@ Load-adaptive precision for the conversation states SGLang keeps in its cache
 | `ADACACHE_CKPT_FORMAT` | `int8`, `fp8` | `int8` (stock SGLang) |
 | `ADACACHE_ADAPTIVE` | `0`, `1` | `0` (Step 3 store when `1`) |
 | `ADACACHE_LEVELS` | increasing fractions, or `none` | `0.25,0.5,0.75` (last = cap before eviction) |
+| `ADACACHE_TIMING` | `0`, `1` | `0` (Step 8: time compress/restore with a GPU sync, check bookkeeping) |
 | `ADACACHE_HIGH_WATERMARK` / `ADACACHE_LOW_WATERMARK` | 0 to 1 | `0.90` / `0.80` |
 
 The format setting only matters with `--enable-int8-mamba-checkpoint` on.
