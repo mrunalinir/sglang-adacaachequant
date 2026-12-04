@@ -18,6 +18,12 @@ Data: synthetic prompts generated below (no dataset, no split).
   newest : ~2.1K tokens, return newest first (recent ones stay full precision)
   long   : ~8.7K tokens, return oldest first (recompute is slow enough to see)
   Configs roomy, full, adaptive.
+--exp step4: every config runs in ONE container, one after another (fair
+  latency), and quality is graded instead of exact-match: turn 2 asks for item 5
+  of the conversation's document and is scored by the teacher-forced log-prob of
+  the correct answer sentence (identical token ids in every config).
+  Variants long_oldest and long_newest (8 x ~8.7K tokens).
+  Configs roomy, full, adaptive, fp8all, int8all (stock SGLang int8).
   Every cached-state store gets the same 32 pages (= stock int8 bytes):
   roomy    : 64 active slots, no separate store          (reference replies)
   full     : adaptive store, never compresses            (full precision, 8 states fit)
@@ -99,12 +105,16 @@ CONFIGS = {   # name -> (server flags, extra env)
     "fp8all": (STORE, {"ADACACHE_CKPT_FORMAT": "fp8"}),
     "full": (STORE, {"ADACACHE_ADAPTIVE": "1", "ADACACHE_LEVELS": "none"}),
     "adaptive": (STORE, {"ADACACHE_ADAPTIVE": "1", "ADACACHE_CKPT_FORMAT": "fp8"}),
+    "int8all": (STORE, {"ADACACHE_CKPT_FORMAT": "int8"}),
 }
 DEFAULT_CONFIGS = {"step2": "roomy,int8,fp8", "step3": "roomy,full,adaptive,fp8all",
-                   "step3b": "roomy,full,adaptive"}
+                   "step3b": "roomy,full,adaptive",
+                   "step4": "roomy,full,adaptive,fp8all,int8all"}
 VARIANTS = {"step2": {"": {}}, "step3": {"": {}},
             "step3b": {"newest": {"order": "newest", "facts": 80},
-                       "long": {"order": "oldest", "facts": 320}}}
+                       "long": {"order": "oldest", "facts": 320}},
+            "step4": {"long_oldest": {"order": "oldest", "facts": 320},
+                      "long_newest": {"order": "newest", "facts": 320}}}
 STEP3_CONVS = 8
 TRACKED = {"A": 80, "B": 160, "C": 320}   # facts per document
 
@@ -137,6 +147,94 @@ def generate(text, max_new=32):
                 ttft = time.perf_counter() - t0
             last = json.loads(payload)
     return last["text"], last["meta_info"], ttft, time.perf_counter() - t0
+
+
+def post(body):
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/generate",
+                                 data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    t0 = time.perf_counter()
+    with urllib.request.urlopen(req, timeout=600) as r:
+        out = json.loads(r.read())
+    return out, time.perf_counter() - t0
+
+
+def value(i, j):
+    return (i * 7919 + j * 104729) % 1000
+
+
+_TOK = None
+
+
+def tok():
+    global _TOK
+    if _TOK is None:
+        from transformers import AutoTokenizer
+        _TOK = AutoTokenizer.from_pretrained(MODEL)
+    return _TOK
+
+
+def enc(text):
+    return tok().encode(text, add_special_tokens=False)
+
+
+def step4_workload(name, out, tail, order="oldest", facts=320):
+    """Turn 1 parks each conversation. Turn 2 = turn-1 ids + a FIXED answer + a
+    new question + the correct answer sentence, all as token ids, so every
+    config scores exactly the same tokens. One prefill (max 1 new token) both
+    restores the parked state and scores the answer."""
+    post({"text": "Warm-up. " + doc(99, 20) + "Summarize:",
+          "sampling_params": {"max_new_tokens": 8, "temperature": 0}})
+    convs = {}
+    for c in range(1, STEP3_CONVS + 1):
+        s = 200 + c
+        t1 = enc(doc(s, facts) + f"Question: what is the value of item 3 in set {s}?\nAnswer:")
+        post({"input_ids": t1, "sampling_params": {"max_new_tokens": 8, "temperature": 0}})
+        q2 = enc(f" {value(s, 3)}.\nQuestion: and item 5 in set {s}?\nAnswer:")
+        ref = enc(f" Item 5 in set {s} has value {value(s, 5)}.")
+        convs[f"c{c}"] = (t1 + q2, ref)
+    out["after_park"] = tail.new()
+    keys = list(convs)
+    for k in (reversed(keys) if order == "newest" else keys):
+        ctx, ref = convs[k]
+        tail.new()
+        r, dt = post({"input_ids": ctx + ref, "return_logprob": True,
+                      "logprob_start_len": len(ctx) - 1,
+                      "sampling_params": {"max_new_tokens": 1, "temperature": 0}})
+        m = r["meta_info"]
+        lp = (m.get("input_token_logprobs") or [])[-len(ref):]
+        ids_ok = [e[1] for e in lp] == ref
+        vals = [e[0] for e in lp if e[0] is not None]
+        nll = -sum(vals) / max(1, len(vals))
+        full, comp = restores(tail.new())
+        src = "compressed" if comp else ("full" if full else ("hit" if m.get("cached_tokens") else "miss"))
+        out["turn2"][k] = {"prompt_tokens": m.get("prompt_tokens"),
+                           "cached_tokens": m.get("cached_tokens"),
+                           "prefill_ms": round(dt * 1000, 2), "restored_from": src,
+                           "answer_nll": nll, "answer_tokens": len(vals), "ids_ok": ids_ok}
+        print(f"[{name}] {k}: CACHED {m.get('cached_tokens')}, from {src}, "
+              f"prefill {dt*1000:.1f} ms, answer NLL {nll:.5f} ({len(vals)} tok, ids_ok={ids_ok})")
+
+
+def stop_server(proc):
+    import signal
+    for sig, wait in ((signal.SIGTERM, 60), (signal.SIGKILL, 30)):
+        try:
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:
+            break
+        try:
+            proc.wait(timeout=wait)
+            break
+        except subprocess.TimeoutExpired:
+            continue
+    for _ in range(30):            # wait until the port is really closed
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2)
+            time.sleep(2)
+        except Exception:
+            break
+    time.sleep(5)
 
 
 def wait_ready(proc, timeout=1200):
@@ -239,13 +337,25 @@ def step3_workload(name, out, tail, order="oldest", facts=80):
               f"TTFT {ttft*1000:.1f} ms")
 
 
-WORKLOADS = {"step2": step2_workload, "step3": step3_workload, "step3b": step3_workload}
+WORKLOADS = {"step2": step2_workload, "step3": step3_workload, "step3b": step3_workload,
+             "step4": step4_workload}
 
 
 @app.function(gpu="A100-40GB", volumes={"/hf": hf}, timeout=3600)
 def run(job):
-    exp, name, variant = job
     install_hooks()
+    return serve_and_run(*job)
+
+
+@app.function(gpu="A100-40GB", volumes={"/hf": hf}, timeout=5400)
+def run_seq(job):
+    """Several configs in ONE container, one after another (same GPU, fair latency)."""
+    exp, names, variant = job
+    install_hooks()
+    return [serve_and_run(exp, n, variant) for n in names]
+
+
+def serve_and_run(exp, name, variant):
     flags, extra_env = CONFIGS[name]
     env = {**os.environ, **extra_env}
     logpath = f"/tmp/{name}.log"
@@ -255,18 +365,17 @@ def run(job):
     out = {"exp": exp, "config": name, "variant": variant, "flags": flags, "env": extra_env,
            "turn2": {}}
     with open(logpath, "w") as log:
-        proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env)
+        # own process group, so stopping it also stops SGLang's scheduler and
+        # detokenizer children and frees the GPU before the next config starts
+        proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env,
+                                start_new_session=True)
         try:
             wait_ready(proc)
             tail = LogTail(logpath)
             tail.new()
             WORKLOADS[exp](name, out, tail, **VARIANTS[exp][variant])
         finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=60)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+            stop_server(proc)
     lines = open(logpath).read().splitlines()
     ada = [l[l.index("adacache"):] for l in lines if "adacache" in l]
     out["adacache_log"] = ada
@@ -289,10 +398,17 @@ def main(mode: str = "run", exp: str = "step2", configs: str = ""):
         test.remote()
         return
     names = (configs or DEFAULT_CONFIGS[exp]).split(",")
-    jobs = [(exp, n, v) for v in VARIANTS[exp] for n in names]
     results = {}
-    for r in run.map(jobs):
+    if exp == "step4":
+        outs = [r for batch in run_seq.map([(exp, names, v) for v in VARIANTS[exp]]) for r in batch]
+    else:
+        outs = list(run.map([(exp, n, v) for v in VARIANTS[exp] for n in names]))
+    for r in outs:
         results[f"{r['config']}/{r['variant']}" if r["variant"] else r["config"]] = r
+    if exp == "step4":
+        step4_summary(results, names)
+        save(exp, results)
+        return
     for v in VARIANTS[exp]:
         key = (lambda n: f"{n}/{v}") if v else (lambda n: n)
         ref = results.get(key("roomy"))
@@ -316,8 +432,36 @@ def main(mode: str = "run", exp: str = "step2", configs: str = ""):
             ttft = sorted(t["ttft_ms"] for t in t2)
             print(f" {name:8} hits {hits}/{len(ttft)}  from full {fullp}  from compressed {comp}  "
                   f"median TTFT {ttft[len(ttft) // 2]} ms  replies==roomy {same}")
+    save(exp, results)
+
+
+def save(exp, results):
     outdir = HERE / "results"
     outdir.mkdir(exist_ok=True)
     path = outdir / f"{exp}_{datetime.datetime.now():%Y%m%d_%H%M%S}.json"
     path.write_text(json.dumps(results, indent=2))
     print(f"\nsaved {path}")
+
+
+def step4_summary(results, names):
+    for v in VARIANTS["step4"]:
+        ref = results[f"roomy/{v}"]["turn2"]
+        print(f"\n===== variant {v}: {VARIANTS['step4'][v]} (all configs on one GPU) =====")
+        print("\n config    conv  cached  from        prefill_ms  answer_NLL  dNLL_vs_roomy")
+        for n in names:
+            for k, t in results[f"{n}/{v}"]["turn2"].items():
+                d = t["answer_nll"] - ref[k]["answer_nll"]
+                print(f" {n:8} {k:>4} {t['cached_tokens']:>7}  {t['restored_from']:10} "
+                      f"{t['prefill_ms']:>10}  {t['answer_nll']:>10.5f}  {d:>+13.5f}")
+        print()
+        for n in names:
+            t2 = results[f"{n}/{v}"]["turn2"]
+            d = [abs(t["answer_nll"] - ref[k]["answer_nll"]) for k, t in t2.items()]
+            hits = sum(1 for t in t2.values() if t["cached_tokens"])
+            fullp = sum(1 for t in t2.values() if t["restored_from"] == "full")
+            comp = sum(1 for t in t2.values() if t["restored_from"] == "compressed")
+            pf = sorted(t["prefill_ms"] for t in t2.values())
+            ok = all(t["ids_ok"] for t in t2.values())
+            print(f" {n:8} hits {hits}/{len(pf)} (full {fullp}, compressed {comp})  "
+                  f"median prefill {pf[len(pf) // 2]} ms  "
+                  f"mean |dNLL| {sum(d) / len(d):.5f}  max |dNLL| {max(d):.5f}  ids_ok {ok}")

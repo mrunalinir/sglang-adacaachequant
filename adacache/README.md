@@ -13,7 +13,7 @@ Load-adaptive precision for the conversation states SGLang keeps in its cache
 | `hooks.py` | Functions SGLang's hook lines call |
 | `tests/test_steps12.py` | CPU tests for Steps 1 and 2 |
 | `tests/test_step3.py` | CPU tests for Step 3 |
-| `modal_run.py` | Modal runner: `--mode test` (CPU), `--exp step2`, `--exp step3` |
+| `modal_run.py` | Modal runner: `--mode test` (CPU), `--exp step2`, `step3`, `step3b`, `step4` (all configs on one GPU, graded answer log-prob) |
 | `step0_modal.py` | Step 0 / 0b runner (stock SGLang, kept for reproducibility) |
 | `results/` | JSON output of every run |
 
