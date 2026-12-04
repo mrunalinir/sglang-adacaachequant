@@ -109,10 +109,12 @@ if modal.is_local():
 image = image.run_commands("python /branch/install.py")
 
 hf = modal.Volume.from_name("hf-cache", create_if_missing=True)
+results = modal.Volume.from_name("adaptive-bench-results", create_if_missing=True)
+RESULTS_DIR = Path("/results")
 app = modal.App(APP_NAME, image=image)
 
 
-@app.cls(gpu=GPU, volumes={"/hf": hf}, timeout=1800, startup_timeout=1800,
+@app.cls(gpu=GPU, volumes={"/hf": hf, str(RESULTS_DIR): results}, timeout=1800, startup_timeout=1800,
          scaledown_window=600, max_containers=1)
 class Server:
     @modal.enter()
@@ -160,44 +162,57 @@ class Server:
                 if not l.startswith("#") and any(w in l for w in wanted)}
 
     @modal.method()
-    def run_benchmark(self, files: dict, script: str, args: list) -> dict:
-        """Write ``files`` (relative path -> bytes) to a scratch repo, run ``script``
-        there against this server, and return its output and result files."""
+    def run_benchmark(self, files: dict, script: str, args: list, run_id: str) -> int:
+        """Write ``files`` (relative path -> bytes) to a scratch repo and run ``script``
+        there against this server. Everything it writes, its output, the adaptive
+        gauges and the server's adaptive log lines go to the results volume under
+        ``run_id`` as the run goes, so they outlive a cancelled call."""
         import threading
 
         repo = Path(tempfile.mkdtemp(prefix="bench-"))
         for rel, data in files.items():
             (repo / rel).parent.mkdir(parents=True, exist_ok=True)
             (repo / rel).write_bytes(data)
-        out = repo / "out" / "run.jsonl"
-        out.parent.mkdir()
-        samples, stop = [], threading.Event()
+        out = RESULTS_DIR / run_id
+        out.mkdir(parents=True)
+        cmd = [sys.executable, "-u", script, "run", "--endpoint", f"http://127.0.0.1:{PORT}",
+               "--model", MODEL, "--out", str(out / "replay.jsonl"), *args]
+        (out / "server_cmd.json").write_text(json.dumps({"server": self.proc.args, "client": cmd}))
+        stop = threading.Event()
+        poller = threading.Thread(target=self._poll_gauges, args=(out / "adaptive_metrics.jsonl", stop))
+        poller.start()
+        client = None
+        try:
+            with open(out / "client.log", "w") as log:
+                client = subprocess.Popen(cmd, cwd=repo, stdout=log, stderr=subprocess.STDOUT)
+                return client.wait()
+        finally:
+            if client is not None and client.poll() is None:
+                client.kill()
+            stop.set()
+            poller.join()
+            keep = ("Adaptive", "Traceback", "Error", "Prefill batch")
+            lines = Path("/tmp/server.log").read_text().splitlines()
+            (out / "server_log.txt").write_text(
+                "\n".join(l for l in lines if any(k in l for k in keep)))
+            results.commit()
 
-        def poll():
-            t0 = time.time()
+    def _poll_gauges(self, path: Path, stop) -> None:
+        t0 = time.time()
+        with open(path, "w") as f:
             while not stop.wait(1.0):
-                text = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/metrics", timeout=30).read().decode()
+                try:
+                    text = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/metrics",
+                                                  timeout=30).read().decode()
+                except OSError:
+                    continue
                 row = {"t": round(time.time() - t0, 1)}
                 for line in text.splitlines():
                     name = line.split("{")[0]
                     if name in ADAPTIVE_GAUGES:
                         row[name.split(":")[1]] = float(line.rsplit(" ", 1)[1])
-                samples.append(row)
-
-        poller = threading.Thread(target=poll, daemon=True)
-        poller.start()
-        cmd = [sys.executable, "-u", script, "run", "--endpoint", f"http://127.0.0.1:{PORT}",
-               "--model", MODEL, "--out", str(out), *args]
-        run = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
-        stop.set()
-        poller.join()
-        results = {p.name: p.read_bytes() for p in out.parent.iterdir()}
-        keep = ("Adaptive", "adaptive fp8 state: ", "Traceback", "Error")
-        log = [l for l in Path("/tmp/server.log").read_text().splitlines()
-               if any(k in l for k in keep)]
-        return {"returncode": run.returncode, "stdout": run.stdout + run.stderr,
-                "results": results, "adaptive": samples, "server_log": log[-200:],
-                "cmd": cmd, "server_cmd": self.proc.args}
+                f.write(json.dumps(row) + "\n")
+                f.flush()
 
     @modal.method()
     def log_tail(self, n: int = 60) -> str:
@@ -242,25 +257,30 @@ def bench(repo: str):
     server = modal.Cls.from_name(APP_NAME, "Server")()
     info = server.info.remote()
     print(f"GPU {info['gpu']}; SGLang branch commit {info['manifest']}; benchmark commit {commit}")
-    out = server.run_benchmark.remote(files, rels[0], [])
-    print(out["stdout"])
-    stamp = time.strftime("%Y%m%d_%H%M%S")
-    dest = repo / "experiments" / "results" / f"sharegpt256_4rps_adaptive_{stamp}"
+    run_id = time.strftime("sharegpt256_4rps_adaptive_%Y%m%d_%H%M%S")
+    call = server.run_benchmark.spawn(files, rels[0], [], run_id)
+    try:
+        code = call.get()
+    except Exception as e:  # the outputs are on the volume either way
+        code = f"call failed: {e!r}"
+    dest = repo / "experiments" / "results" / run_id
     dest.mkdir(parents=True)
-    for name, data in out["results"].items():
-        (dest / name).write_bytes(data)
+    volume = modal.Volume.from_name("adaptive-bench-results")
+    for entry in volume.listdir(run_id):
+        name = Path(entry.path).name
+        with open(dest / name, "wb") as f:
+            for chunk in volume.read_file(entry.path):
+                f.write(chunk)
     meta = {"gpu": info["gpu"], "sglang_branch_commit": info["manifest"],
-            "benchmark_commit": commit, "server_cmd": out["server_cmd"], "client_cmd": out["cmd"]}
+            "benchmark_commit": commit, "client_exit": code}
     (dest / "env.json").write_text(json.dumps(meta, indent=1))
-    (dest / "adaptive_metrics.json").write_text(json.dumps(out["adaptive"]))
-    (dest / "server_log_adaptive.txt").write_text("\n".join(out["server_log"]))
-    peak = {k: max((r.get(k, 0.0) for r in out["adaptive"]), default=0.0)
+    print((dest / "client.log").read_text() if (dest / "client.log").exists() else "no client log")
+    rows = [json.loads(l) for l in (dest / "adaptive_metrics.jsonl").read_text().splitlines()]
+    peak = {k: max((r.get(k, 0.0) for r in rows), default=0.0)
             for k in ("adaptive_fp8_kv_ratio", "adaptive_fp8_state_ratio",
                       "full_token_usage", "mamba_usage")}
     print("peaks during the run:", json.dumps(peak))
-    print(f"saved to {dest}")
-    if out["returncode"]:
-        raise SystemExit(f"benchmark exited with {out['returncode']}")
+    print(f"client exit: {code}; saved to {dest}")
 
 
 if __name__ == "__main__":
