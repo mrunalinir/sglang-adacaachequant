@@ -1,0 +1,151 @@
+{
+ "device": "NVIDIA A100-SXM4-40GB",
+ "torch": "2.6.0+cu124",
+ "reps": 200,
+ "warmup": 20,
+ "state_shape": [
+  18,
+  16,
+  128,
+  128
+ ],
+ "conv_shape": [
+  18,
+  6144,
+  3
+ ],
+ "batches": {
+  "1": {
+   "restore": {
+    "fp8_gpu": {
+     "median_ms": 0.1096,
+     "p90_ms": 0.1116
+    },
+    "fp32_cpu": {
+     "median_ms": 0.7997,
+     "p90_ms": 0.8143
+    },
+    "fp32_cpu_pg": {
+     "median_ms": 1.177,
+     "p90_ms": 1.286
+    },
+    "fp8_cpu": {
+     "median_ms": 0.3277,
+     "p90_ms": 0.3318
+    }
+   },
+   "offload": {
+    "fp8_compress": {
+     "median_ms": 0.126,
+     "p90_ms": 0.1311
+    },
+    "fp32_to_cpu": {
+     "median_ms": 0.8448,
+     "p90_ms": 0.89
+    },
+    "fp8_to_cpu": {
+     "median_ms": 0.3709,
+     "p90_ms": 0.3813
+    }
+   },
+   "bytes_per_state": {
+    "fp32": 19537920,
+    "fp8": 5529600
+   },
+   "check": {
+    "fp8_cpu_equals_fp8_gpu": true,
+    "fp32_cpu_exact": true,
+    "fp8_rel_l2_error": 0.01925
+   },
+   "fp32_cpu_GBps": 22.75
+  },
+  "8": {
+   "restore": {
+    "fp8_gpu": {
+     "median_ms": 0.6779,
+     "p90_ms": 0.681
+    },
+    "fp32_cpu": {
+     "median_ms": 5.8746,
+     "p90_ms": 5.9137
+    },
+    "fp32_cpu_pg": {
+     "median_ms": 9.2107,
+     "p90_ms": 10.809
+    },
+    "fp8_cpu": {
+     "median_ms": 2.4596,
+     "p90_ms": 2.5057
+    }
+   },
+   "offload": {
+    "fp8_compress": {
+     "median_ms": 0.9636,
+     "p90_ms": 0.9656
+    },
+    "fp32_to_cpu": {
+     "median_ms": 5.9665,
+     "p90_ms": 6.0216
+    },
+    "fp8_to_cpu": {
+     "median_ms": 2.8656,
+     "p90_ms": 2.9489
+    }
+   },
+   "bytes_per_state": {
+    "fp32": 19537920,
+    "fp8": 5529600
+   },
+   "check": {
+    "fp8_cpu_equals_fp8_gpu": true,
+    "fp32_cpu_exact": true,
+    "fp8_rel_l2_error": 0.0192
+   },
+   "fp32_cpu_GBps": 24.78
+  },
+  "32": {
+   "restore": {
+    "fp8_gpu": {
+     "median_ms": 2.6132,
+     "p90_ms": 2.8324
+    },
+    "fp32_cpu": {
+     "median_ms": 23.5988,
+     "p90_ms": 25.3764
+    },
+    "fp32_cpu_pg": {
+     "median_ms": 44.0393,
+     "p90_ms": 45.4662
+    },
+    "fp8_cpu": {
+     "median_ms": 9.3164,
+     "p90_ms": 9.3798
+    }
+   },
+   "offload": {
+    "fp8_compress": {
+     "median_ms": 3.6874,
+     "p90_ms": 3.6915
+    },
+    "fp32_to_cpu": {
+     "median_ms": 23.8649,
+     "p90_ms": 24.0382
+    },
+    "fp8_to_cpu": {
+     "median_ms": 10.5317,
+     "p90_ms": 10.6296
+    }
+   },
+   "bytes_per_state": {
+    "fp32": 19537920,
+    "fp8": 5529600
+   },
+   "check": {
+    "fp8_cpu_equals_fp8_gpu": true,
+    "fp32_cpu_exact": true,
+    "fp8_rel_l2_error": 0.01923
+   },
+   "fp32_cpu_GBps": 24.67
+  }
+ }
+}

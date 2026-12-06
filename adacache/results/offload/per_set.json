@@ -1,0 +1,32 @@
+{
+ "1": {
+  "returning_turns_from_cache": 390,
+  "cached_prefix_tokens_p50": 576.0,
+  "cached_prefix_tokens_max": 1856,
+  "fp8_gpu_ms_total": 42.7,
+  "fp32_cpu_ms_total": 311.9,
+  "fp8_cpu_ms_total": 127.8,
+  "host_MiB_needed_fp32": 7267,
+  "host_MiB_needed_fp8": 2057
+ },
+ "2": {
+  "returning_turns_from_cache": 416,
+  "cached_prefix_tokens_p50": 512.0,
+  "cached_prefix_tokens_max": 1856,
+  "fp8_gpu_ms_total": 45.6,
+  "fp32_cpu_ms_total": 332.7,
+  "fp8_cpu_ms_total": 136.3,
+  "host_MiB_needed_fp32": 7751,
+  "host_MiB_needed_fp8": 2194
+ },
+ "3": {
+  "returning_turns_from_cache": 440,
+  "cached_prefix_tokens_p50": 640.0,
+  "cached_prefix_tokens_max": 1856,
+  "fp8_gpu_ms_total": 48.2,
+  "fp32_cpu_ms_total": 351.9,
+  "fp8_cpu_ms_total": 144.2,
+  "host_MiB_needed_fp32": 8198,
+  "host_MiB_needed_fp8": 2320
+ }
+}
